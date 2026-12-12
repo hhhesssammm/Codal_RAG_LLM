@@ -1,5 +1,17 @@
 # Architecture
 
+## Versioned research pipeline
+
+The existing package hosts the v3 workflow. Its CLI registration is in experiments/commands.py. Streamlit calls the same manager and evaluation functions. Data under data/codalbench stays outside version control.
+
+1. documents/ingestion keeps content-addressed originals, active report revisions and failure records. documents/canonical assigns immutable block, table, row and column coordinates while parsing controlled Markdown using the shared heading and table recognizers. Version identity includes the original hash. The archive stores canonical snapshots separately from SQLite revision rows.
+2. benchmark/store records annotation events with optimistic versions. benchmark/schema validates references, task types, company separation and the proposal profile. A named snapshot has both content and corpus hashes. The generator and retrieval modules have no annotation database dependency.
+3. chunking/mapped creates the two boundary arrays from block slices. It uses fast tokenizer offsets on actual embeddings. Existing baseline and structure chunkers remain for historical artifacts whose post-hoc spans are insufficient for v3. indexing/metadata produces distinct embedding text. Semantic tags never enter retrieval output. retrieval/thesis builds split-local FAISS and independent sparse statistics and optionally applies routing and cross encoding.
+4. pipelines/trial passes the public question to retrieval. extraction/context counts the serialized input and enforces both caps. extraction/atomic validates IDs, attribution and schema. financial and verification serve both research and historical controllers. egar/adaptive adds the independent extension. Generated citations map back to exact intervals for later inspection.
+5. experiments/manager stores raw outputs, environment, manifest, method definitions, usage and resume state. evaluation/oracle is a diagnostic-only call site. evaluation/unified and experiments/report consume completed runs and checked reference revisions. The judge runs after generation and sees blinded claims. See the [schema](ground-truth-schema.md) and [evaluation protocol](evaluation-protocol.md).
+
+## Historical APIs
+
 The default historical pipeline below remains available. The optional additions are
 documented in [EGAR](egar.md): `retrieval/sparse.py` adds BM25/RRF,
 `retrieval/scope.py` controls identity/period routing, `egar/` implements bounded

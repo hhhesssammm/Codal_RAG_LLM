@@ -1,6 +1,6 @@
 # Reproducible experiments
 
-For the approved A-D matrix and separate D/D+EGAR ablation, use the [EGAR experiment
+For the [official matrix](experiment-matrix.md) use the [v3 guide](codalbench-guide.md). For the historical A-D matrix and separate D/D+EGAR ablation, use the [EGAR experiment
 instructions](egar.md#windows-powershell--pycharm). The historical v1 commands and
 migration verification recorded below remain available and are not new EGAR results.
 

@@ -1,5 +1,15 @@
 # Codal Intelligence
 
+## Thesis protocol v3
+
+[راهنمای اجرای پژوهش](docs/codalbench-guide.md) · [گزارش تحویل](docs/research-delivery.md) · [پروتکل ارزیابی](docs/evaluation-protocol.md) · [نتیجهٔ تست‌ها](docs/testing-report.md)
+
+Use **کارگاه مرجع کدال** to register originals, annotate claims and freeze versioned datasets. **آزمایشگاه پژوهش** runs the [nine registered methods](docs/experiment-matrix.md), traces citations and compares evaluations. The main contrast is **P2 minus B2**. The two primary endpoints are Evidence Recall@5 and evidence-supported claim F1.
+
+The CLI supports `validate-benchmark`, `compare-encoders`, `thesis`, `diagnostic`, `review-packet`, `score`, `cancel` and `conversion-audit`. Start from [configs/thesis.json](configs/thesis.json) and pin real model versions before a final study. No financial results are included. Review the [audit](docs/repository-audit.md), [alignment](docs/proposal-alignment.md) and [limitations](docs/research-limitations.md).
+
+## Existing application and compatibility commands
+
 **سامانه هوشمند تحلیل گزارش‌های مالی** is a Persian, right-to-left Streamlit workspace for asking questions about Codal reports, tracing findings to their sources and inspecting research runs. Open **تحلیل هوشمند** to ask an independent question. **تنظیمات → پژوهشگر** adds retrieval diagnostics and the EGAR trace where available. See the [application guide and screenshots](docs/codal-intelligence.md).
 
 An installable Persian financial-document RAG experiment package. It compares fixed-size Baseline chunks with structure-aware Proposed chunks using the same embedding model, normalized query vector, similarity metric, corpus, and retrieval depth. It then extracts explicit, implicit, and latent claims with traceable evidence and evaluates saved runs.
@@ -8,8 +18,7 @@ The default embedding model remains `intfloat/multilingual-e5-base`. No API cred
 
 Optional **Evidence-Gap-Guided Adaptive Retrieval (EGAR)** adds bounded, scoped searches
 for missing complementary evidence. It is disabled by default. Dense, Persian BM25 and
-hybrid RRF retrieval support the approved A-D experiments; D versus C remains the main
-chunking comparison. D versus D+EGAR is a separate ablation. See the [EGAR guide](docs/egar.md),
+hybrid RRF retrieval support historical A-D experiments. D versus C is preserved for those artifacts. D versus D+EGAR is a separate ablation. See the [EGAR guide](docs/egar.md),
 [audit](docs/egar-audit.md) and [delivery status](docs/egar-delivery.md).
 
 ```powershell
@@ -21,7 +30,7 @@ python -m codal_rag codalbench-template --output data/codalbench.json
 
 ## Install on Windows (PowerShell)
 
-Python 3.10–3.13 is declared supported; Python 3.12 is recommended and was tested on Linux. Native Windows execution and real model/API integration still need verification on your machine.
+Python 3.10–3.13 is declared supported; Python 3.12 is recommended and was tested on Linux. Windows and Ubuntu offline CI results are listed in the testing report. Verify live models and APIs in your environment.
 
 ```powershell
 git clone https://github.com/hhhesssammm/Codal_RAG_LLM.git

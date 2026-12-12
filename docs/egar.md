@@ -5,10 +5,14 @@ published method or a demonstrated improvement. It tests whether retrieving miss
 complementary evidence improves grounded latent financial extraction. It is disabled
 by default. The implementation is one bounded Python controller, not an agent framework.
 
-## Relationship to the approved thesis
+## Current protocol
+
+The [v3 study](egar-evaluation.md) uses E0 through E3. The shared semantic assessment and arithmetic checks live under verification and financial. The current controller in pipelines/trial.py calls egar/adaptive.py only when selected. The nine primary arms have no adaptive searches. Run `thesis --methods E0 E1 E2 E3` with the same dataset and settings. The evidence explorer exposes each dropped source, new query, review and stop reason. See [the executable guide](codalbench-guide.md).
+
+## Historical v2 experiment contracts
 
 The thesis tests Markdown structure-aware chunking, with conceptual labels independent
-of inference levels. Its main comparison remains **D versus C**.
+of inference levels. The original **D versus C** contrast applies only to the historical pipeline. The thesis now uses **P2 versus B2**.
 
 | Arm | Chunking | Retrieval | EGAR |
 | --- | --- | --- | --- |
@@ -20,8 +24,7 @@ of inference levels. Its main comparison remains **D versus C**.
 
 Never interpret D+EGAR versus C as the isolated chunking effect. The separate D versus
 D+EGAR ablation includes additional retrieval, assessment and conservative filtering;
-it estimates the effect of this complete extension, not retrieval alone. A future
-assessment-only arm could further separate those contributions.
+it estimates the effect of this complete extension, not retrieval alone. The separate E1 arm now isolates assessment in v3.
 
 The historical v1 prompt, extraction shape, dense defaults, chunk contents/IDs,
 embedding representations, FAISS index format and legacy evaluation remain usable.
@@ -257,7 +260,7 @@ remain in the separate legacy evaluator with their original definitions.
 | Complete Evidence Set Coverage | At least one complete reference set present in final context |
 | Evidence Precision | Final chunks containing a gold passage / returned final chunks |
 | Correct Document Retrieval Rate | Final chunks whose document is in the gold document union / final chunks |
-| Claim Precision / Recall / F1 | One-to-one, level-matched independent adjudicated gold claims; unavailable without adjudication |
+| Claim Precision / Recall / F1 | One-to-one supported matches with independent adjudication. Level has its own accuracy |
 | Latent Claim Validity | Independently judged valid latent predictions / latent predictions |
 | Conceptual Label F1 | Micro label counts using adjudicated claim matches, including labels of unmatched predictions/references |
 | Citation validity | All cited evidence IDs structurally valid; provenance is checked separately before scoring |
