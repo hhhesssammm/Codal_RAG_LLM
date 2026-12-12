@@ -67,3 +67,19 @@ Linux and Windows CI, fresh local lock, package builds, real converter on a synt
 [2b58705](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/2b587052621313de1a7803696b1e69800872939c) · `apps/codal_ui/pages/studio.py` · `src/codal_rag/benchmark/schema.py` · `src/codal_rag/benchmark/store.py` · `src/codal_rag/chunking/mapped.py` · `src/codal_rag/cli.py` · `src/codal_rag/evaluation/packets.py` · `src/codal_rag/experiments/commands.py` · `src/codal_rag/experiments/development.py` · `src/codal_rag/experiments/manager.py` · `src/codal_rag/experiments/registry.py` · `src/codal_rag/experiments/report.py` · `src/codal_rag/extraction/atomic.py` · `src/codal_rag/retrieval/thesis.py` · `tests/integration/test_thesis.py` · `tests/unit/test_protocol.py` · `tests/unit/test_studio.py`
 
 Final documentation updates include README, the v3 guides and protocol pages, this log and the full optional lock.
+
+## Protocol integrity audit at 167edb6
+
+Clean research branch, identical upstream, master a06f82a. Baseline on Linux 3.12.16 with offline services and one OpenMP thread passed 214 checks, with three external checks deselected. Re-read the original Word XML. Its SHA-256, 553 insertions and 92 deletions match proposal-alignment.md. Paragraphs 382–405 and 488–499 control this revision. Retain the nine arms and paired company bootstrap. Exclude deleted text at 268, 405 and 487.
+
+|Priority|Finding and effect|Planned boundary|
+|---|---|---|
+|Critical|manager accepts an authorization bit without a recorded development decision. Reusing the test for tuning cannot be detected.|Verify frozen protocol and provenance before services or index creation. Register one study run and append justified replacements.|
+|Critical|Nominal alpha already returns −0.5 for AB/AB. Existing grouped counts are algebraically equivalent, but no assignment, missingness, duplicate ID or pre-resolution trail is enforced.|Explicit coincidences and independent shared-sample ratings. Keep adjudications separate.|
+|High|Blind packets omit original coordinates. Paired judgments accept missing reasons and lack revision identity.|Bind assignments to source blocks and validate both orders.|
+|Critical|Numerical questions require scalar question fields. Multi-claim scoring can silently omit a reference. Fixed 0.01 affects all units.|Version claim schema, anchor operands and require expert-approved policies before official use.|
+|High|Failure with no predictions drops out of F1, contrary to paragraph 493. Incomplete runs cannot expose missing attempts.|Version evaluation, distinguish attempted failures, controls and absent observations.|
+|High|Conversion target is informational, with no paired report, decision or converter binding.|Audit the identical 60 annotated pages and preserve reviewer provenance.|
+|High|Legacy controller resolves scope. New adaptive path passes an optional empty scope and silently shares the generator.|Hold the allowed split and explicit restrictions across rounds. Record actual verification and search provenance.|
+
+Decisions reserved for researchers include tie resolution, actual converter and exceptions, financial precision and tolerances, assignment coverage and evaluation basis. No numerical acceptance thresholds or mandatory second rating for all questions follow from the accepted text. No production corpus, approved annotations or model outputs were supplied.
