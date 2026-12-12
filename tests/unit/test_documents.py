@@ -52,3 +52,21 @@ def test_conversion():
     )
     assert result["metrics"]["heading_level_accuracy"]["value"] == 0
     assert audit([page], [])["missing"] == 1
+
+
+def test_page_metadata(monkeypatch):
+    from types import SimpleNamespace
+    import sys
+    from codal_rag.documents.ingestion import PyMuPDF4LLM
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pymupdf4llm",
+        SimpleNamespace(
+            to_markdown=lambda *a, **kw: [
+                dict(metadata=meta, text="fixture")
+                for meta in ({"page_number": 3}, {"page": 4}, {})
+            ]
+        ),
+    )
+    assert [n for n, _ in PyMuPDF4LLM().convert("fixture.pdf")] == [3, 4, None]

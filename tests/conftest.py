@@ -1,5 +1,6 @@
 from pathlib import Path
 import socket
+import sys
 import pytest
 
 from codal_rag.config import load_config
@@ -10,7 +11,12 @@ from codal_rag.chunking.tokenization import WhitespaceTokenizer
 def no_network(request, monkeypatch):
     if request.node.get_closest_marker('external'):
         return
-    def blocked(*args, **kwargs):
+    connect = socket.socket.connect
+    def blocked(sock, address):
+        # Windows asyncio creates its self-pipe via a loopback socket pair.
+        if (sys.platform == "win32" and isinstance(address,tuple) and address[0] in ("127.0.0.1","::1")
+                and sys._getframe(1).f_code.co_name == "_fallback_socketpair"):
+            return connect(sock,address)
         raise AssertionError('Default tests must not access external services')
     monkeypatch.setattr(socket.socket, 'connect', blocked)
     monkeypatch.setenv('HF_HUB_OFFLINE', '1')

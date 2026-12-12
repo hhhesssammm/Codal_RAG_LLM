@@ -1,3 +1,4 @@
+import sysconfig
 from pathlib import Path
 import importlib
 import json
@@ -65,7 +66,7 @@ def test_installed_cli_outside_checkout(tmp_path):
     process = subprocess.run([sys.executable,'-m','codal_rag','--help'],cwd=tmp_path,capture_output=True,text=True)
     assert process.returncode == 0, process.stderr
     assert 'evaluate' in process.stdout
-    executable = Path(sys.executable).parent / ('codal-rag.exe' if sys.platform == 'win32' else 'codal-rag')
+    executable = Path(sysconfig.get_path("scripts")) / ('codal-rag.exe' if sys.platform == 'win32' else 'codal-rag')
     process = subprocess.run([str(executable),'--root',str(tmp_path),'config'],cwd=tmp_path,capture_output=True,text=True)
     assert process.returncode == 0, process.stderr
     assert json.loads(process.stdout)['project_root'] == str(tmp_path)

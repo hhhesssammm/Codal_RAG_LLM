@@ -22,3 +22,19 @@ def test_live_provider():
     evidence = EvidenceItem('E1',1,'demo_chunk','demo_doc','فروش شرکت کاهش یافته است.','paragraph',[])
     output = ThreeLevelExtractor().extract('فروش شرکت چه تغییری کرده است؟',[evidence])
     assert output['explicit']
+
+
+@pytest.mark.external
+def test_converter_page_identity(tmp_path):
+    """Real adapter, synthetic source. No network or financial facts."""
+    pytest.importorskip("pymupdf4llm")
+    import pymupdf
+    from codal_rag.documents.ingestion import PyMuPDF4LLM
+    path=tmp_path/"fixture.pdf"
+    with pymupdf.open() as pdf:
+        for i in [1,2]:
+            pdf.new_page().insert_text((50,80),f"Synthetic layout fixture page {i} and second line of text")
+        pdf.save(path)
+    pages=PyMuPDF4LLM().convert(path)
+    assert [n for n,_ in pages]==[1,2]
+    assert all(f"page {n}" in text for n,text in pages)

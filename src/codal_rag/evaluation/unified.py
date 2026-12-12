@@ -112,10 +112,14 @@ def score(q, record, docs, mode="deterministic", judgment=None):
         numerical_accuracy=None,
         unsupported_claim_rate=None,
     )
-    if failed:
+    if failed and (
+        not record.get("ranking") or record.get("method") in ("oracle", "llm_only")
+    ):
         return metrics, []
     if record.get("method") not in ("oracle", "llm_only"):
         metrics.update(retrieval(q, record, docs))
+    if failed:
+        return metrics, []
     if q["answerability"]:
         metrics["false_abstention_rate"] = float(
             not pred and record.get("stop") != "context_budget"

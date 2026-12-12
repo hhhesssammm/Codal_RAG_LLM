@@ -40,7 +40,12 @@ class PyMuPDF4LLM:
         import pymupdf4llm
 
         return [
-            (item.get("metadata", {}).get("page"), item["text"])
+            (
+                item.get("metadata", {}).get(
+                    "page_number", item.get("metadata", {}).get("page")
+                ),
+                item["text"],
+            )
             for item in pymupdf4llm.to_markdown(str(path), page_chunks=True)
         ]
 
