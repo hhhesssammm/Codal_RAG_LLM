@@ -5,11 +5,11 @@ from codal_ui import theme
 from codal_ui.components import error_box
 from codal_ui.configuration import config_for
 from codal_ui.jobs import collect
-from codal_ui.pages import assistant, comparison, documents, evaluation, settings
+from codal_ui.pages import assistant, comparison, documents, evaluation, settings, studio, laboratory
 from codal_ui.safety import problem
 from codal_ui.state import PAGES, initialize
 
-RENDER = {"assistant": assistant.render, "comparison": comparison.render, "documents": documents.render,
+RENDER = {"studio": studio.render, "laboratory": laboratory.render, "assistant": assistant.render, "comparison": comparison.render, "documents": documents.render,
           "evaluation": evaluation.render, "settings": settings.render}
 
 

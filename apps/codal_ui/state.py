@@ -3,7 +3,7 @@ from uuid import uuid4
 
 PAGES = {
     "assistant": "تحلیل هوشمند", "comparison": "مقایسه روش‌ها", "evaluation": "ارزیابی پژوهشی",
-    "documents": "مدیریت اسناد", "settings": "تنظیمات",
+    "documents": "مدیریت اسناد", "studio": "کارگاه مرجع کدال", "laboratory": "آزمایشگاه پژوهش", "settings": "تنظیمات",
 }
 METHODS = {
     "llm_only": "مدل زبانی بدون RAG", "baseline": "RAG ساده",
