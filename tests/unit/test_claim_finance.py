@@ -72,6 +72,7 @@ def test_independent_claims_and_legacy_snapshot():
         )
     )
     validate_question(q, {"d": doc})
+    q["annotation_version"] = 1
     with pytest.raises(ValueError, match="approval"):
         validate_question(q, {"d": doc}, official=True)
     q["gold_claims"][0]["financial_policy"].update(
@@ -176,3 +177,16 @@ def test_accounting_basis_and_policy():
     )
     with pytest.raises(ValueError):
         replace(policy, absolute_tolerance="-1")
+
+
+def test_dates_do_not_allow_unchecked_monetary_claims():
+    doc, q = reference()
+    g = q["gold_claims"][1]
+    g["claim_text"] = "۳ میلیون ریال"
+    with pytest.raises(ValueError, match="unit conflicts"):
+        validate_reference(g, {"d": doc})
+    g = dict(claim_text="۳ میلیون ریال", numeric=False, non_numeric_reason="date")
+    with pytest.raises(ValueError, match="explicit financial amount"):
+        validate_reference(g, {"d": doc})
+    g["claim_text"] = "سال ۱۴۰۳"
+    assert not validate_reference(g, {"d": doc})

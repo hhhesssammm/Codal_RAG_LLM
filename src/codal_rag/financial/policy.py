@@ -5,7 +5,12 @@ import decimal
 from decimal import Decimal
 from types import SimpleNamespace
 import re
-from codal_rag.financial.calculation import number, numeric_tokens, validate_calculation
+from codal_rag.financial.calculation import (
+    number,
+    numeric_tokens,
+    quantities,
+    validate_calculation,
+)
 from codal_rag.retrieval.scope import canonical
 
 ROUNDINGS = {key for key in vars(decimal) if key.startswith("ROUND_")}
@@ -77,6 +82,8 @@ def validate_reference(c, docs, *, official=False, require_marker=False):
     if marker is False and has_fields:
         raise ValueError("Non-numeric claim has numeric fields")
     if not has_fields and marker is not True:
+        if quantities(c["claim_text"]):
+            raise ValueError("An explicit financial amount needs a numerical reference")
         if (has_digits or require_marker) and marker is not False:
             raise ValueError("Classify numeric claims explicitly")
         if has_digits and not str(c.get("non_numeric_reason") or "").strip():
@@ -126,6 +133,11 @@ def validate_reference(c, docs, *, official=False, require_marker=False):
     )
     if number(str(check["result"])) not in numeric_tokens(c["claim_text"]):
         raise ValueError("Reference result missing from claim")
+    stated = quantities(c["claim_text"])
+    if stated and canonical(check["result_unit"]) != "ratio":
+        expected = quantities(f"{check['result']} {check['result_unit']}")
+        if expected and not stated.intersection(expected):
+            raise ValueError("Reference result unit conflicts with claim text")
     try:
         validate_calculation(check, evidence, strict=True, policy=policy)
     except (decimal.DecimalException, AttributeError, TypeError, KeyError) as exc:

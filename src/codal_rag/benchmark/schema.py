@@ -81,11 +81,19 @@ def validate_question(q, docs, *, schema_version=4, official=False):
     ):
         raise ValueError("Question company, industry or split mismatch")
     if q["annotation_status"] in ("human_validated", "frozen") and (
-        not q.get("reviewer_id")
-        or q["reviewer_id"] == q["annotator_id"]
-        or not q.get("human_review")
+        not isinstance(q.get("reviewer_id"), str)
+        or not q["reviewer_id"].strip()
+        or q["reviewer_id"].strip() == q["annotator_id"].strip()
+        or q.get("human_review") is not True
     ):
         raise ValueError("Independent human review required")
+    if official and schema_version >= 4:
+        if type(q.get("annotation_version")) is not int or q["annotation_version"] < 1:
+            raise ValueError("Missing official annotation revision")
+        if q["question_origin"] == "llm_draft" and (
+            not q.get("generator") or not q.get("prompt_hash")
+        ):
+            raise ValueError("Missing draft provenance")
     claims = q["gold_claims"]
     if not q["answerability"]:
         if (
@@ -93,6 +101,7 @@ def validate_question(q, docs, *, schema_version=4, official=False):
             or q["reference_answer"]
             or q.get("gold_evidence_sets")
             or q.get("alternative_evidence_sets")
+            or (schema_version >= 4 and q.get("numerical_ground_truth") is not None)
         ):
             raise ValueError("Control must have no reference answer or sufficient set")
         return
