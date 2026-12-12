@@ -203,7 +203,12 @@ def execute(
     root = Path(root)
     if official:
         spec["registration"] = register(
-            study, frozen, root, resume=resume, reason=rerun_reason
+            study,
+            frozen,
+            root,
+            resume=resume,
+            reason=rerun_reason,
+            spec_hash=digest(spec),
         )
     manifest = root / "run.json"
     if resume:

@@ -23,6 +23,7 @@ VERSION = "research-freeze/1"
 class ResearchFreezeManifest(TypedDict):
     version: str
     created: str
+    study: str
     protocol: dict
     sources: dict
     hash: str
@@ -200,7 +201,13 @@ def freeze(folder, data, app, cfg, *, audit, selection, decision):
     protocol = _protocol(
         data, app, cfg, **{k: load_json(p) for k, p in sources.items()}
     )
-    record = dict(version=VERSION, created=now(), protocol=protocol, sources=sources)
+    record = dict(
+        version=VERSION,
+        created=now(),
+        study=str(Path(folder).resolve()),
+        protocol=protocol,
+        sources=sources,
+    )
     return save_once(dict(record, hash=digest(record)), Path(folder) / "freeze.json")
 
 
@@ -208,8 +215,11 @@ def verify_freeze(folder, data, app, cfg) -> ResearchFreezeManifest:
     if not folder or not (Path(folder) / "freeze.json").is_file():
         raise ValueError("Test requires a research freeze")
     record = load_json(Path(folder) / "freeze.json")
-    if record.get("version") != VERSION or record.get("hash") != digest(
-        {k: v for k, v in record.items() if k != "hash"}
+    if (
+        record.get("study") != str(Path(folder).resolve())
+        or record.get("version") != VERSION
+        or record.get("hash")
+        != digest({k: v for k, v in record.items() if k != "hash"})
     ):
         raise ValueError("Research freeze integrity mismatch")
     try:
@@ -223,25 +233,36 @@ def verify_freeze(folder, data, app, cfg) -> ResearchFreezeManifest:
     return record
 
 
-def register(folder, manifest, root, *, resume, reason=None):
-    """Only the current registered attempt can be resumed. Never overwrite a record."""
-    from codal_rag.experiments.manager import now
-
-    journal = Path(folder) / "registrations"
+def _registrations(journal, freeze_hash):
     previous = None
     files = sorted(journal.glob("*.json"))
     for i, path in enumerate(files, 1):
         row = load_json(path)
         if (
             path.name != f"{i:06}.json"
-            or row["freeze"] != manifest["hash"]
+            or row["freeze"] != freeze_hash
             or row["parent"] != (digest(previous) if previous else None)
         ):
             raise ValueError("Broken registration chain")
         previous = row
+        yield row
+
+
+def register(folder, manifest, root, *, resume, reason=None, spec_hash=None):
+    """Only the current registered attempt can be resumed. Never overwrite a record."""
+    from codal_rag.experiments.manager import now
+
+    journal = Path(folder) / "registrations"
+    history = list(_registrations(journal, manifest["hash"]))
+    previous = history[-1] if history else None
     root = Path(root).resolve()
     if resume:
-        if reason or not previous or previous["root"] != str(root):
+        if (
+            reason
+            or not previous
+            or previous["root"] != str(root)
+            or previous["spec_hash"] != spec_hash
+        ):
             raise ValueError("Cannot resume superseded or unregistered attempt")
         return previous
     if root.exists():
@@ -261,11 +282,34 @@ def register(folder, manifest, root, *, resume, reason=None):
         prior = dict(run_id=old["run_id"], state=old["state"], hash=digest(old))
     item = dict(
         freeze=manifest["hash"],
+        study=str(Path(folder).resolve()),
+        spec_hash=spec_hash,
         root=str(root),
         registered=now(),
         reason=reason,
         previous=prior,
         parent=digest(previous) if previous else None,
     )
-    save_once(item, journal / f"{len(files) + 1:06}.json")
+    save_once(item, journal / f"{len(history) + 1:06}.json")
     return item
+
+
+def check_registration(root, spec):
+    """Read-only check. A superseded run remains inspectable but never current."""
+    item = spec["registration"]
+    study = Path(item["study"])
+    record = load_json(study / "freeze.json")
+    if (
+        item["freeze"] != spec["freeze_hash"]
+        or spec["freeze_hash"] != record.get("hash")
+        or digest({k: v for k, v in record.items() if k != "hash"}) != item["freeze"]
+        or record["study"] != str(study.resolve())
+        or item["root"] != str(Path(root).resolve())
+        or item["spec_hash"]
+        != digest({k: v for k, v in spec.items() if k != "registration"})
+    ):
+        raise ValueError("Official run provenance mismatch")
+    records = list(_registrations(study / "registrations", item["freeze"]))
+    if item not in records:
+        raise ValueError("Unknown official attempt")
+    return records[-1] == item

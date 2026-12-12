@@ -107,3 +107,35 @@ def test_source_and_order():
         judge.generate_json = lambda *_: bad
         with pytest.raises(ValueError):
             paired(q, a, other, judge)
+
+
+def test_packets_reject_changed_coordinates(tmp_path, smoke_config):
+    from codal_rag.evaluation.packets import packets, reconcile
+    from tests.integration.test_thesis import (
+        snapshot,
+        execute,
+        Settings,
+        Fixture,
+        Estimate,
+        load_json,
+    )
+
+    doc, q = sample()
+    data = snapshot([doc], [q], "1", "1")
+    root = execute(
+        data,
+        smoke_config,
+        Settings(smoke=True),
+        ["A1"],
+        tmp_path / "run",
+        generator=Fixture(),
+        counter=Estimate(),
+    )
+    file = packets(data, root, tmp_path / "packets")
+    items, key = load_json(file), load_json(file.with_name("private-key.json"))
+    data = items[0]["claims"]["a"]["input"]["cited_evidence"][0]
+    assert data["locations"][0]["heading_path"] == ["الف", "ب"]
+    items[0]["reviewer_id"] = "fixture"
+    data["locations"][0]["start"] += 1
+    with pytest.raises(ValueError, match="obsolete"):
+        reconcile(key, items)

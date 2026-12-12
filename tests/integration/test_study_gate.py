@@ -340,3 +340,24 @@ def test_gate_and_drift(tmp_path, smoke_config, monkeypatch):
             study=study,
             allow_test=True,
         )
+    from codal_rag.experiments.freeze import check_registration
+
+    spec = load_json(root / "run.json")["spec"]
+    assert check_registration(root, spec)
+    with pytest.raises(ValueError, match="provenance"):
+        check_registration(root, dict(spec, methods=["B1"]))
+    execute(
+        data,
+        smoke_config,
+        cfg,
+        PRIMARY,
+        tmp_path / "new",
+        split="test",
+        study=study,
+        allow_test=True,
+        rerun_reason="test interruption only",
+        cancel=lambda: True,
+    )
+    assert not check_registration(root, spec)
+    with pytest.raises(ValueError, match="superseded"):
+        run(resume=True, cancel=lambda: True)

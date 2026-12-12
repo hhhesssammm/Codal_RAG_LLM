@@ -21,7 +21,7 @@ def configure(commands):
     for option in ("dataset", "runs", "output"):
         packet.add_argument("--" + option, type=Path, required=True)
     for name in ("thesis", "diagnostic"):
-        parser = commands.add_parser(name, help="Run a frozen CodalBench v3 snapshot")
+        parser = commands.add_parser(name, help="Run a frozen CodalBench snapshot")
         parser.add_argument(
             "--methods",
             nargs="+",
@@ -39,7 +39,9 @@ def configure(commands):
         parser.add_argument("--rerun-reason")
         parser.add_argument("--resume", action="store_true")
         parser.add_argument("--runs", type=Path, required=True)
-    parser = commands.add_parser("score", help="Evaluate immutable v3 results")
+    parser = commands.add_parser(
+        "score", help="Evaluate immutable v4 or historical v3.1 results"
+    )
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--runs", type=Path, required=True)
     parser.add_argument(

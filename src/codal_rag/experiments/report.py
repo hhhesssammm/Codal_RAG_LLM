@@ -74,7 +74,7 @@ def evaluate(
     spec = run["spec"]
     if spec["dataset_hash"] != data["dataset_hash"]:
         raise ValueError("Dataset mismatch")
-    from codal_rag.experiments.freeze import EVALUATION
+    from codal_rag.experiments.freeze import EVALUATION, check_registration
 
     if spec["evaluation_version"] not in ("3.1", EVALUATION):
         raise ValueError("Unknown evaluation version")
@@ -85,6 +85,14 @@ def evaluate(
         or not spec.get("registration")
     ):
         raise ValueError("Evaluation differs from registered protocol")
+    active = check_registration(root, spec) if spec.get("official") else False
+    if spec.get("official") and (
+        data["mode"] != "proposal"
+        or spec["split"] != "test"
+        or data["synthetic"]
+        or spec["diagnostic"]
+    ):
+        raise ValueError("Invalid official designation")
     incomplete = run["state"] != "complete" or len(run["tasks"]) != run["total"]
     if incomplete and not partial:
         raise ValueError(
@@ -163,6 +171,17 @@ def evaluate(
                     revision=spec["settings"].get("judge_revision"),
                     docs=docs,
                 )
+            if (
+                spec.get("official")
+                and mode_used == "llm"
+                and judgment
+                and (
+                    judgment.get("judge") != spec["settings"]["judge"]
+                    or judgment.get("revision") != spec["settings"]["judge_revision"]
+                    or judgment.get("prompt") != spec["prompts"]["judge"]
+                )
+            ):
+                raise ValueError("Evaluation judge provenance mismatch")
             metrics, decisions = score(
                 q, record, docs, mode_used, judgment, legacy=legacy
             )
@@ -238,7 +257,15 @@ def evaluate(
         run_state=run["state"],
         partial=incomplete,
         missing_observations=sorted(planned.keys() - run["tasks"].keys()),
-        official=bool(spec.get("official") and not incomplete),
+        official=bool(
+            active
+            and not incomplete
+            and not any(
+                r["answerable"] and r["metrics"].get("grounded_claim_f1") is None
+                for r in raw
+            )
+        ),
+        superseded=bool(spec.get("official") and not active),
         freeze_hash=spec.get("freeze_hash"),
         registration=spec.get("registration"),
         split=spec["split"],

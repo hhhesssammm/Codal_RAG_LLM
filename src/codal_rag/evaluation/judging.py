@@ -156,7 +156,7 @@ def alpha(groups):
     matrix = Counter()
     marginals = Counter()
     raters = set()
-    units = missing = excluded = 0
+    units = missing = excluded = total_votes = 0
     for group in groups:
         votes = {}
         for key, value in group.items() if isinstance(group, Mapping) else group:
@@ -167,6 +167,7 @@ def alpha(groups):
         missing += sum(v is None for v in votes.values())
         counts = Counter(v for v in votes.values() if v is not None)
         m = sum(counts.values())
+        total_votes += m
         if m < 2:
             excluded += 1
             continue
@@ -184,6 +185,8 @@ def alpha(groups):
         alpha=float(1 - observed / expected) if expected else None,
         n_units=units,
         n_ratings=n,
+        total_votes=total_votes,
+        total_units=units + excluded,
         n_raters=len(raters),
         missing=missing,
         excluded_units=excluded,
