@@ -1,8 +1,9 @@
 include .env.example
-recursive-include configs *.yaml
+recursive-include configs *.yaml *.json
+recursive-exclude configs *.private.yaml *.private.json
 recursive-include docs *.md *.jpg
 recursive-include examples *.md *.json
 recursive-include tests *.py *.json *.md
 recursive-include apps *.py *.css *.woff2 OFL.txt
 include .streamlit/config.toml
-recursive-include requirements *.txt
+recursive-include requirements *.txt *.lock
