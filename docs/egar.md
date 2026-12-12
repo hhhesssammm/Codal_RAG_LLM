@@ -7,7 +7,7 @@ by default. The implementation is one bounded Python controller, not an agent fr
 
 ## Current protocol
 
-The [v3 study](egar-evaluation.md) uses E0 through E3. The shared semantic assessment and arithmetic checks live under verification and financial. The current controller in pipelines/trial.py calls egar/adaptive.py only when selected. The nine primary arms have no adaptive searches. Run `thesis --methods E0 E1 E2 E3` with the same dataset and settings. The evidence explorer exposes each dropped source, new query, review and stop reason. See [the executable guide](codalbench-guide.md).
+The [v4 study](egar-evaluation.md) uses E0 through E3. The shared semantic assessment and arithmetic checks live under verification and financial. The current controller in pipelines/trial.py calls egar/adaptive.py only when selected. The nine primary arms have no adaptive searches. Run `thesis --methods E0 E1 E2 E3` with the same dataset and settings. The evidence explorer exposes each dropped source, new query, review and stop reason. See [the executable guide](codalbench-guide.md).
 
 ## Historical v2 experiment contracts
 
@@ -24,7 +24,7 @@ of inference levels. The original **D versus C** contrast applies only to the hi
 
 Never interpret D+EGAR versus C as the isolated chunking effect. The separate D versus
 D+EGAR ablation includes additional retrieval, assessment and conservative filtering;
-it estimates the effect of this complete extension, not retrieval alone. The separate E1 arm now isolates assessment in v3.
+it estimates the effect of this complete extension, not retrieval alone. The separate E1 arm now isolates assessment in the E series.
 
 The historical v1 prompt, extraction shape, dense defaults, chunk contents/IDs,
 embedding representations, FAISS index format and legacy evaluation remain usable.

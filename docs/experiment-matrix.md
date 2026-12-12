@@ -1,6 +1,6 @@
 # Registered experiments
 
-Use `codal-rag thesis` with a CodalBench v3 snapshot. Its default is the nine methods below. All read the same accepted Markdown revision in a split. The registry and typed defaults live in [registry.py](../src/codal_rag/experiments/registry.py) and [thesis.json](../configs/thesis.json). Method manifests include component flags, version, settings, model profiles and limits. Defaults are candidates for development.
+Use `codal-rag thesis` with a CodalBench v4 snapshot and [study freeze](codalbench-guide.md) for proposal Test. Its default is the nine methods below. All read the same accepted Markdown revision in a split. The registry and typed defaults live in [registry.py](../src/codal_rag/experiments/registry.py) and [thesis.json](../configs/thesis.json). Method manifests include component flags, version, settings, model profiles and limits. Defaults are candidates for development.
 
 |ID|Boundaries|Representation|Search and adaptation|
 |---|---|---|---|
@@ -31,4 +31,4 @@ All arms have runnable code and synthetic integration checks. B3–B6 adapt spec
 
 The initial [E5](https://huggingface.co/intfloat/multilingual-e5-base) profile uses query and passage prefixes, a 512-token model ceiling and normalized vectors. [BGE-M3](https://huggingface.co/BAAI/bge-m3) uses its dense vector only, no E5 prefixes and an 8192 ceiling. The actual encoder applies its own length check. The independent BM25 implementation uses k1 1.5 and b 0.75. The RRF constant defaults to 60. [Jina](https://huggingface.co/jinaai/jina-reranker-v2-base-multilingual) is a configurable candidate. Custom remote code is disabled by default. Review model code, licensing and immutable revision separately before enabling it in a trusted local configuration.
 
-Historical `experiment` and `research-evaluate` preserve A, B, C, D and D+EGAR with the legacy schema. Their representations, token accounting and mappings differ. Never relabel old outputs as new arms. Refer to [EGAR evaluation](egar-evaluation.md) for E0–E3. Neighbor expansion and parent-child retrieval have no default path into P2. Register any new intervention under a distinct method version.
+Historical `experiment` and `research-evaluate` preserve A, B, C, D and D+EGAR with the legacy schema. Their representations, token accounting and mappings differ. Never relabel old outputs as new arms. Refer to [EGAR evaluation](egar-evaluation.md) for the common exploratory scope policy across E0–E3. Neighbor expansion and parent-child retrieval have no default path into P2. Register any new intervention under a distinct method version.

@@ -1,12 +1,12 @@
 # Codal Intelligence
 
-## Thesis protocol v3
+## Thesis protocol v4
 
 [راهنمای اجرای پژوهش](docs/codalbench-guide.md) · [گزارش تحویل](docs/research-delivery.md) · [پروتکل ارزیابی](docs/evaluation-protocol.md) · [نتیجهٔ تست‌ها](docs/testing-report.md)
 
 Use **کارگاه مرجع کدال** to register originals, annotate claims and freeze versioned datasets. **آزمایشگاه پژوهش** runs the [nine registered methods](docs/experiment-matrix.md), traces citations and compares evaluations. The main contrast is **P2 minus B2**. The two primary endpoints are Evidence Recall@5 and evidence-supported claim F1.
 
-The CLI supports `validate-benchmark`, `compare-encoders`, `thesis`, `diagnostic`, `review-packet`, `score`, `cancel` and `conversion-audit`. Start from [configs/thesis.json](configs/thesis.json) and pin real model versions before a final study. No financial results are included. Review the [audit](docs/repository-audit.md), [alignment](docs/proposal-alignment.md) and [limitations](docs/research-limitations.md).
+The CLI supports `validate-benchmark`, `compare-encoders`, `freeze`, `verify-freeze`, `thesis`, `diagnostic`, `review-packet`, `score`, `cancel` and `conversion-audit`. Start from [configs/thesis.json](configs/thesis.json) and pin real model versions before a final study. Proposal Test requires an approved study freeze and a registered nine-arm run. No financial results are included. Review the [audit](docs/repository-audit.md), [alignment](docs/proposal-alignment.md) and [limitations](docs/research-limitations.md).
 
 ## Existing application and compatibility commands
 

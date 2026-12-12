@@ -1,5 +1,37 @@
 # Verification record
 
+## Protocol 4.0 at 5010b54
+
+[CI run 49013990398](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/runs/49013990398) exercised the code before the documentation commit. Each CI job created a clean venv with `requirements/research.lock`, checked isolation, reran the 18 synthetic method/repeat checkpoints, ran the full default suite and built both distributions.
+
+|Environment|Passed|Failed|Deselected|Additional checks|
+|---|---:|---:|---:|---|
+|Baseline 167edb6, local Linux 3.12.16|214|0|3|Before protocol changes|
+|Final local Linux 3.12.16|262|0|3|200 unit, 62 integration, strict encoding and unraisable warning checks, Ruff, dependency check, sdist and wheel|
+|[Ubuntu 3.12.16](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/runs/49013990398/job/150759668944)|262|0|3|UTF-8 enabled, pip check, Ruff and build passed|
+|[Windows 3.12.3](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/runs/49013990398/job/150759669081)|262|0|3|UTF-8 enabled, pip check, Ruff and build passed|
+|[Windows 3.12.10](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/runs/49013990398/job/150759669533)|262|0|3|cp1252 with UTF-8 mode off, pip check, Ruff and build passed|
+
+### Deterministic software tests
+
+`test_freeze`, `test_claim_finance` and `test_reliability` exercise immutable inputs, registration lineage, per-claim arithmetic, rejected conflicting amounts, coincidence counts, missing votes, adjudication, two presentation orders and tamper detection. The AB/AB fixture already gave −0.5 in the baseline. Its repetition with the matrix implementation is a regression check. All command help paths for freeze, verification, conversion, experiments and scoring were exercised locally.
+
+### Synthetic integration tests
+
+`test_study_gate` checks a paired 60-page sample, original and converter drift, corrections, freeze, all planned contrasts, changed prompts, code inputs, cancellation, resume and supersession. Temporary contract doubles emulate the proposal counts and approval flags only inside pytest. Test services are replaced and the gate test cancels before model execution. `test_thesis` exercises nine methods twice with synthetic services. `test_egar_scope` covers E0–E3, scope conflicts, query and index drift and verifier accounting. `test_observations` covers attempted failures, missing repeats and controls. The default suite also covers the CLI, Streamlit, blind review, legacy paths and artifact exports.
+
+The previous Windows archive was rechecked with the historical fixture schema and evaluation 3.1. Both B5 failures retain null grounded F1 in that interpretation. The v4 tests require zero when an attempted answerable request produces no output. Older source files and frozen results were left intact.
+
+### Real data and model evaluation
+
+The pre-existing external checks `test_cached_multilingual_e5`, `test_live_provider` and `test_converter_page_identity` were deselected. No real financial evaluation, live judge, converter selection, model selection or independent human ratings were performed. See [release gates](development-roadmap.md) and [PowerShell commands](codalbench-guide.md).
+
+---
+
+## Historical Windows regression and evaluation 3.1
+
+The following archive analysis describes the prior failure semantics. Use [protocol 4.0](evaluation-protocol.md) for new runs.
+
 ## سازگاری ویندوز و بررسی رگرسیون پژوهش
 
 مبنای بررسی `9c9f8a4` در شاخهٔ `feat/thesis-protocol-alignment` است. در اجرای گزارش‌شده روی Windows 11 با Python 3.12.3 و Streamlit 1.68.0، از ۲۰۰ تست آفلاین ۱۹۱ مورد گذشت. هشت شکست مربوط به حلقهٔ رویداد و یکی مربوط به آماده‌سازی دو تکرار B5 بود. سه تست خارجی از ابتدای کار جدا بوده‌اند. [راهنمای اجرا در PowerShell](codalbench-guide.md) برای محیط موجود و نصب تازه دستورهای جداگانه دارد.

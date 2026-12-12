@@ -83,3 +83,55 @@ Clean research branch, identical upstream, master a06f82a. Baseline on Linux 3.1
 |High|Legacy controller resolves scope. New adaptive path passes an optional empty scope and silently shares the generator.|Hold the allowed split and explicit restrictions across rounds. Record actual verification and search provenance.|
 
 Decisions reserved for researchers include tie resolution, actual converter and exceptions, financial precision and tolerances, assignment coverage and evaluation basis. No numerical acceptance thresholds or mandatory second rating for all questions follow from the accepted text. No production corpus, approved annotations or model outputs were supplied.
+
+## Protocol 4.0 implementation and verification
+
+Each entry below is a linear commit on the existing research branch. The [test record](testing-report.md) distinguishes offline checks from outstanding study evidence.
+
+### [968078b](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/968078b225b0a1f2aaac7e5afb2d8fcfc5420994) Audit protocol integrity against accepted proposal and baseline tests
+
+[`docs/phase-log.md`](../docs/phase-log.md)
+
+### [6bdc590](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/6bdc59048c320bba39bd8ad1da804ade8c165892) Bind proposal tests to a versioned development freeze and exclusive study registrations
+
+[`apps/codal_ui/pages/laboratory.py`](../apps/codal_ui/pages/laboratory.py) · [`src/codal_rag/cli.py`](../src/codal_rag/cli.py) · [`src/codal_rag/experiments/commands.py`](../src/codal_rag/experiments/commands.py) · [`src/codal_rag/experiments/development.py`](../src/codal_rag/experiments/development.py) · [`src/codal_rag/experiments/freeze.py`](../src/codal_rag/experiments/freeze.py) · [`src/codal_rag/experiments/manager.py`](../src/codal_rag/experiments/manager.py) · [`src/codal_rag/pipelines/trial.py`](../src/codal_rag/pipelines/trial.py) · [`src/codal_rag/storage/json_io.py`](../src/codal_rag/storage/json_io.py) · [`tests/unit/test_freeze.py`](../tests/unit/test_freeze.py)
+
+### [aa465e9](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/aa465e9ae6d7e121e1c0c350a7927a326828989d) Record pre-adjudication ratings, nominal coincidences and source-resolved blind review packets
+
+[`src/codal_rag/benchmark/reliability.py`](../src/codal_rag/benchmark/reliability.py) · [`src/codal_rag/evaluation/judging.py`](../src/codal_rag/evaluation/judging.py) · [`src/codal_rag/evaluation/packets.py`](../src/codal_rag/evaluation/packets.py) · [`src/codal_rag/experiments/report.py`](../src/codal_rag/experiments/report.py) · [`tests/unit/test_reliability.py`](../tests/unit/test_reliability.py)
+
+### [e24d696](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/e24d6960eab08b7a97a613cbd10182b499647630) Validate v4 numerical references by claim with explicit Decimal policies and anchored operands
+
+[`apps/codal_ui/pages/studio.py`](../apps/codal_ui/pages/studio.py) · [`src/codal_rag/benchmark/schema.py`](../src/codal_rag/benchmark/schema.py) · [`src/codal_rag/cli.py`](../src/codal_rag/cli.py) · [`src/codal_rag/evaluation/unified.py`](../src/codal_rag/evaluation/unified.py) · [`src/codal_rag/extraction/atomic.py`](../src/codal_rag/extraction/atomic.py) · [`src/codal_rag/financial/calculation.py`](../src/codal_rag/financial/calculation.py) · [`src/codal_rag/financial/policy.py`](../src/codal_rag/financial/policy.py) · [`tests/unit/test_claim_finance.py`](../tests/unit/test_claim_finance.py)
+
+### [2d3c030](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/2d3c0305e44d58896fa89ea0bd865f30c14eee73) Score attempted failures as zeros in v4 and expose missing repeats separately from controls
+
+[`src/codal_rag/evaluation/unified.py`](../src/codal_rag/evaluation/unified.py) · [`src/codal_rag/experiments/commands.py`](../src/codal_rag/experiments/commands.py) · [`src/codal_rag/experiments/report.py`](../src/codal_rag/experiments/report.py) · [`tests/integration/test_observations.py`](../tests/integration/test_observations.py) · [`tests/integration/test_thesis.py`](../tests/integration/test_thesis.py)
+
+### [2ec2d0a](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/2ec2d0a150463646089e5ab66fe604ab06e46326) Require recomputable paired 60-page evidence and preserve versioned Markdown corrections
+
+[`src/codal_rag/documents/audit.py`](../src/codal_rag/documents/audit.py) · [`src/codal_rag/documents/canonical.py`](../src/codal_rag/documents/canonical.py) · [`src/codal_rag/documents/ingestion.py`](../src/codal_rag/documents/ingestion.py) · [`src/codal_rag/experiments/commands.py`](../src/codal_rag/experiments/commands.py) · [`tests/integration/test_study_gate.py`](../tests/integration/test_study_gate.py)
+
+### [865f802](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/865f8025bc6c2403244ed857682325daec4d1115) Constrain exploratory EGAR across rounds and record effective verifier provenance and usage
+
+[`apps/codal_ui/pages/laboratory.py`](../apps/codal_ui/pages/laboratory.py) · [`configs/thesis.json`](../configs/thesis.json) · [`src/codal_rag/egar/adaptive.py`](../src/codal_rag/egar/adaptive.py) · [`src/codal_rag/experiments/commands.py`](../src/codal_rag/experiments/commands.py) · [`src/codal_rag/experiments/manager.py`](../src/codal_rag/experiments/manager.py) · [`src/codal_rag/experiments/registry.py`](../src/codal_rag/experiments/registry.py) · [`src/codal_rag/pipelines/trial.py`](../src/codal_rag/pipelines/trial.py) · [`src/codal_rag/retrieval/scope.py`](../src/codal_rag/retrieval/scope.py) · [`tests/integration/test_adaptive_v3.py`](../tests/integration/test_adaptive_v3.py) · [`tests/integration/test_egar_scope.py`](../tests/integration/test_egar_scope.py)
+
+### [50fe39a](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/50fe39ae533c2ef34f0ef5054304a5e4338d3043) Bind official report eligibility to registered attempts and immutable review inputs
+
+[`src/codal_rag/evaluation/judging.py`](../src/codal_rag/evaluation/judging.py) · [`src/codal_rag/experiments/commands.py`](../src/codal_rag/experiments/commands.py) · [`src/codal_rag/experiments/freeze.py`](../src/codal_rag/experiments/freeze.py) · [`src/codal_rag/experiments/manager.py`](../src/codal_rag/experiments/manager.py) · [`src/codal_rag/experiments/report.py`](../src/codal_rag/experiments/report.py) · [`tests/integration/test_study_gate.py`](../tests/integration/test_study_gate.py) · [`tests/unit/test_reliability.py`](../tests/unit/test_reliability.py)
+
+### [90bf6d3](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/90bf6d338dda202638f62e700aedb98c8a87793b) Check review provenance and reject mislabeled monetary claims and inconsistent units
+
+[`src/codal_rag/benchmark/schema.py`](../src/codal_rag/benchmark/schema.py) · [`src/codal_rag/financial/policy.py`](../src/codal_rag/financial/policy.py) · [`tests/unit/test_claim_finance.py`](../tests/unit/test_claim_finance.py)
+
+### [5010b54](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/5010b54421d2e62542f82ef3addecccd2dc65958) Freeze all thesis contrasts and both encoder revisions and audit unstarted human reviews
+
+[`src/codal_rag/evaluation/unified.py`](../src/codal_rag/evaluation/unified.py) · [`src/codal_rag/experiments/freeze.py`](../src/codal_rag/experiments/freeze.py) · [`src/codal_rag/experiments/report.py`](../src/codal_rag/experiments/report.py) · [`tests/integration/test_study_gate.py`](../tests/integration/test_study_gate.py)
+
+### Delivery and operating documentation
+
+The final documentation commit records gates, limits, claim and review contracts, study commands, test evidence and the Persian handover.
+
+[`README.md`](../README.md) · [`docs/annotation-guidelines.md`](../docs/annotation-guidelines.md) · [`docs/architecture.md`](../docs/architecture.md) · [`docs/codalbench-guide.md`](../docs/codalbench-guide.md) · [`docs/development-roadmap.md`](../docs/development-roadmap.md) · [`docs/egar-evaluation.md`](../docs/egar-evaluation.md) · [`docs/egar.md`](../docs/egar.md) · [`docs/evaluation-protocol.md`](../docs/evaluation-protocol.md) · [`docs/experiment-matrix.md`](../docs/experiment-matrix.md) · [`docs/experiments.md`](../docs/experiments.md) · [`docs/financial-validation.md`](../docs/financial-validation.md) · [`docs/ground-truth-schema.md`](../docs/ground-truth-schema.md) · [`docs/phase-log.md`](../docs/phase-log.md) · [`docs/proposal-alignment.md`](../docs/proposal-alignment.md) · [`docs/research-delivery.md`](../docs/research-delivery.md) · [`docs/research-limitations.md`](../docs/research-limitations.md) · [`docs/testing-report.md`](../docs/testing-report.md)
+
+Result at the last code commit was 262 passed with 3 external tests deselected on local Linux and all three CI jobs. No dependency lock, primary method or registered comparison changed. Real audits and study decisions remain pending.

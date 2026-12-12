@@ -94,6 +94,8 @@ Copy-Item configs/thesis.json configs/thesis.private.json
 
 برای مقایسهٔ مبدل‌ها، ۶۰ صفحهٔ متنی، جدول‌دار و اسکن‌شده را با ثبت توزیع واقعی انتخاب کنید. از هر مسیر، فهرست JSON هم‌تراز با مرجع انسانی تهیه کنید. هر رکورد شامل `source_hash`، `page_number`، `stratum`، `text`، `headings` و `cells` است. کلید هر تیتر متن و شمارهٔ وقوع آن و مقدار، سطح تیتر است. کلید سلول باید در سه فایل یکسان و مستقل از مقدار پیش‌بینی‌شده باشد. فیلدهای قابل بررسی هر سلول `value, row, column, unit, negative, period, source_location` هستند. مورد نامعلوم را null قرار دهید. مبدل‌ها خودشان مرجع دستی یا هم‌ترازی معنایی سلول‌ها را تولید نمی‌کنند. خطای جهت متن، نیم‌فاصله، ارقام، سلول ادغام‌شده و اصلاحات دستی را در دفتر حسابرسی ثبت کنید.
 
+دو دستور زیر برای بررسی مقدماتی فهرست صفحات هستند. برای تأیید رسمی، خروجی زوجی بخش ۵ لازم است.
+
 ```powershell
 python -m codal_rag conversion-audit --reference data/pages.json --predicted data/docling.json --output data/docling-audit.json
 python -m codal_rag conversion-audit --reference data/pages.json --predicted data/pymupdf.json --output data/pymupdf-audit.json
@@ -120,26 +122,66 @@ python -m codal_rag compare-encoders --dataset $dev --settings $plan --revisions
 
 ملاک پیشنهادی میانگین Recall@5 روش‌های B1 و P1 روی پرسش‌های پاسخ‌پذیر توسعه است. در تساوی، هر دو گزینه ثبت می‌شوند. قاعدهٔ رفع تساوی، مدل نهایی، نسخه و تنظیمات را پیش از آزمون مشخص و نگهداری کنید. اگر مدل یا سخت‌افزار آماده نیست، نتیجه ثبت نکنید.
 
-## ۵. اجرا، ادامه و داوری
+برای پایلوت با مدل‌های آماده، مسیر مجزای توسعه را به کار ببرید. برای مثال، `python -m codal_rag thesis --dataset $dev --settings $plan --runs data/codalbench/runs/pilot01 --split development` تنها روی بخش توسعه کار می‌کند. خروجی پایلوتِ مجموعهٔ سفارشی مجوز آزمون مجموعهٔ رسمی نیست.
+
+## ۵. ثبت پروتکل پیش از آزمون
+
+این مسیر فقط زمانی کاربرد دارد که داده، بررسی انسانی، تصمیم مالی و مدل واقعی آماده باشند. برای اجرای رسمی از نسخهٔ ۴، نصب ویرایش‌پذیر و یک پوشهٔ ثابت تحت کنترل مسئول پژوهش استفاده کنید. هر ۶۰ گزارش، ۲۰ شرکت، ۵ صنعت و ۲۶۰ پرسش باید اعتبارسنجی شده باشند. نسخهٔ داده و نسخهٔ پروتکل دو مرحلهٔ جداگانه دارند.
+
+ابتدا [قرارداد ممیزی زوجی](development-roadmap.md) را اجرا کنید. فایل `reference.json` شامل مرجع انسانی و `converters.json` شامل هر دو خروجی هم‌تراز است. انتخاب مبدل و استثناها را در `conversion-decision.json` ثبت کنید. مقایسهٔ نهایی بردارساز را با همان نسخهٔ دادهٔ رسمی تکرار کنید. فقط متن پرسش‌ها و اسناد توسعه برای بازیابی و شواهد مرجع توسعه برای امتیازدهی مقایسه استفاده می‌شوند.
 
 ```powershell
 $ds = 'data/codalbench/datasets/release1.json'
+$plan = 'configs/thesis.private.json'
+$study = 'data/codalbench/study'
 $run = 'data/codalbench/runs/main01'
+$selection = 'data/codalbench/selection-release1.json'
+$audit = 'data/codalbench/conversion-release1.json'
+$decision = 'data/codalbench/study-decision.json'
 python -m codal_rag validate-benchmark --dataset $ds --full-protocol
-python -m codal_rag thesis --dataset $ds --settings $plan --runs $run --split test --allow-test
-python -m codal_rag score --dataset $ds --runs $run --basis deterministic
-python -m codal_rag review-packet --dataset $ds --runs $run --output data/review01
+if ($LASTEXITCODE) { throw 'Invalid dataset' }
+python -m codal_rag conversion-audit --dataset $ds --reference data/reference.json --predicted data/converters.json --decision data/conversion-decision.json --output $audit
+if ($LASTEXITCODE) { throw 'Audit failed' }
+python -m codal_rag compare-encoders --dataset $ds --settings $plan --revisions data/revisions.json --output $selection
+if ($LASTEXITCODE) { throw 'Selection failed' }
 ```
 
-هر اجرا پوشه‌ای تازه لازم دارد. توقف کنترل‌شده را از ترمینال دوم با `python -m codal_rag cancel --runs $run` درخواست کنید. پس از توقف، برای ادامه فقط نشانگر `CANCEL` را بردارید و همان دستور آزمایش را با `--resume` اجرا کنید. در صورت وقفهٔ ناگهانی به نشانگر نیازی نیست. پیش از ادامه مطمئن شوید نویسندهٔ دیگری فعال نیست.
-
-از پوشهٔ داوری فقط `review.json` را در اختیار ارزیاب مجاز قرار دهید. کلید تطبیق باید نزد مسئول پژوهش بماند. شناسهٔ بازبین و تصمیم هر گزاره را کامل کنید. مجدداً همان بسته را به ارزیاب مستقل دوم بدهید و هر نسخهٔ تکمیل‌شده را جدا نگه دارید. برای حالت ترکیبی، فایل تصمیم‌های انسانی بر مبنای شناسهٔ کار و هش نتیجه را ارائه کنید. داور مدل فقط موارد فاقد داوری انسانی را بررسی می‌کند.
+پیش از ادامه، نتایج و تأیید ممیزی را بررسی کنید. در طرح، فقط `embedding` و `embedding_revision` را مطابق یکی از گزینه‌های واجد شرایط خروجی به‌روز کنید. در فایل تصمیم پروتکل، چهار رشتهٔ غیرخالی `reviewer`، `reason`، `basis` و `rater_participation` را با شناسهٔ مسئول، دلیل انتخاب و نحوهٔ رفع تساوی احتمالی، مبنای ارزیابی و دامنهٔ واقعی مشارکت انسانی ثبت کنید. مبنای مجاز یکی از `deterministic`، `human`، `llm` یا `hybrid` است. برای دو مورد آخر نسخهٔ داور را از قبل در طرح تعیین کنید. نسخه‌ها باید قابل بازیابی باشند. از شناسه‌های شناور مانند `main`، شمارندهٔ تخمینی یا حالت آزمایشی استفاده نکنید.
 
 ```powershell
-python -m codal_rag score --dataset $ds --runs $run --basis human --judgments data/review01/review.json --review-key data/review01/private-key.json
-python -m codal_rag score --dataset $ds --runs $run --basis llm
-python -m codal_rag thesis --dataset $ds --settings $plan --methods E0 E1 E2 E3 --runs data/codalbench/runs/egar01 --split test --allow-test
-python -m codal_rag diagnostic --dataset $ds --settings $plan --methods llm_only oracle --runs data/codalbench/runs/diagnostic01 --split test --allow-test
+python -m codal_rag freeze --dataset $ds --settings $plan --study $study --audit $audit --selection $selection --decision $decision
+if ($LASTEXITCODE) { throw 'Freeze rejected' }
+python -m codal_rag verify-freeze --dataset $ds --settings $plan --study $study
+if ($LASTEXITCODE) { throw 'Frozen inputs changed' }
 ```
 
-ارزیابی را برای هر پوشه جدا اجرا کنید. در «آزمایشگاه پژوهش» نسخه، اجرا و گزارش را انتخاب کنید. برای بخش «کاوش شواهد» روی گزاره کلیک کنید و متن، سند، مختصات و محاسبه را بررسی کنید. برای اعتبار علمی، گزارش وضعیت داوری، خطاهای سرویس، تعداد واقعی نمونه‌ها و فاصله‌های اطمینان را همراه نمرات نگه دارید.
+فایل `freeze.json`، ورودی‌ها، مسیرهای مطلق و پوشهٔ ثبت اجراها را نگه دارید. هش داده و پیکره، پروندهٔ شرکت‌ها و اصلاحیه‌ها، ممیزی، انتخاب مدل، تصمیم داوری، نسخه‌های مدل، توکن‌ساز، بودجه‌ها، پرامپت‌ها، نسخهٔ کد، بسته‌ها، فایل‌های قفل و طرح آماری هنگام اجرا دوباره بررسی می‌شوند. تغییر محیط یا طرح نیازمند بررسی و ثبت نسخهٔ تازه است. نسخهٔ قبلی را حفظ کنید.
+
+## ۶. اجرای ثبت‌شده، ادامه و داوری
+
+فقط پس از تأیید مسئول پژوهش، هر ۹ روش اصلی را در یک اجرا شروع کنید. گزینهٔ `--allow-test` به‌تنهایی کافی نیست. در برنامهٔ Streamlit مسیر مطالعه در زیرپوشهٔ `study` فضای کار قرار دارد.
+
+```powershell
+python -m codal_rag thesis --dataset $ds --settings $plan --runs $run --split test --allow-test --study $study
+```
+
+توقف را از ترمینال دوم با `python -m codal_rag cancel --runs $run` درخواست کنید. پس از توقف و اطمینان از نبود نویسندهٔ فعال، فقط نشانگر `CANCEL` را بردارید. همان دستور قبلی با `--resume`، پوشه و تنظیمات یکسان، آخرین اجرای ثبت‌شده را ادامه می‌دهد. برای بررسی اجرای ناقص از `score --partial` با همان مبنا استفاده کنید. این گزارش رسمی نیست. تکرار کامل به علت نقص نرم‌افزاری به پوشهٔ جدید و `--rerun-reason` با دلیل واقعی نیاز دارد. تاریخچهٔ قبلی و هش و وضعیت آن باقی می‌ماند. اجرای جایگزین با تغییر کد نیازمند بازبینی پروتکل است.
+
+برای مبنای انسانی دو گام زیر را جدا انجام دهید. فقط `review.json` را به ارزیاب بدهید، کلید را خصوصی نگه دارید و فایل بازبینی‌شده را با نام جدا ذخیره کنید. فقط تصمیم‌ها و شناسهٔ داور قابل ویرایش‌اند. برای نمونه‌های مشترک از [گردش کار رأی مستقل](ground-truth-schema.md) استفاده کنید.
+
+```powershell
+python -m codal_rag review-packet --dataset $ds --runs $run --output data/review01
+# After human review
+python -m codal_rag score --dataset $ds --runs $run --basis human --judgments data/review01/decisions.json --review-key data/review01/private-key.json
+```
+
+برای مبنای قطعی یا داور مدل، `score --dataset $ds --runs $run --basis deterministic` یا `--basis llm` را فقط مطابق مبنای ثبت‌شده اجرا کنید. در حالت ترکیبی، فایل JSON تصمیم‌های انسانی بر اساس شناسهٔ کار و هش نتیجه را به `--judgments` بدهید. داور مدل وظایف باقی‌مانده را می‌سنجد. هیچ آزمون خودکار جای مشارکت انسانی را نمی‌گیرد.
+
+مسیرهای زیر اکتشافی یا تشخیصی‌اند. هرکدام پوشهٔ مستقل دارند و در مقایسهٔ اصلی شرکت نمی‌کنند. فقط Oracle برای تشخیص خطا به شاهد مرجع دسترسی دارد.
+
+```powershell
+python -m codal_rag thesis --dataset $ds --settings $plan --methods E0 E1 E2 E3 --runs data/codalbench/runs/egar01 --split test --allow-test --study $study
+python -m codal_rag diagnostic --dataset $ds --settings $plan --methods llm_only oracle --runs data/codalbench/runs/diagnostic01 --split test --allow-test --study $study
+```
+
+گزارش JSON و ردیف‌های CSV هر اجرا را جدا نگه دارید. در «آزمایشگاه پژوهش» نسخه، اجرا و گزارش را انتخاب کنید. در «کاوش شواهد» متن، سند، مختصات و محاسبهٔ گزاره را ببینید. پیش از گزارش علمی، وضعیت داوری، نسخهٔ ارزیابی، شکست‌های سرویس، تعداد واقعی نمونه‌ها، مقادیر مفقود و فاصله‌های اطمینان را بررسی کنید.
