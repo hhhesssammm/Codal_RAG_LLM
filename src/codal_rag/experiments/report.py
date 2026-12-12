@@ -102,7 +102,7 @@ def evaluate(
         raise ValueError("Proposal requires 10,000 resamples")
     if mode in ("llm", "hybrid") and not judge and not judgments:
         raise ValueError("Supply judge or existing judgments")
-    if mode == "human" and not judgments:
+    if mode == "human" and judgments is None and not (incomplete and partial):
         raise ValueError("Human review file required")
     if mode == "hybrid" and (not judgments or not judge):
         raise ValueError("Hybrid requires human reviews and a judge")

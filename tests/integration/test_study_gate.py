@@ -303,6 +303,12 @@ def test_gate_and_drift(tmp_path, smoke_config, monkeypatch):
             "codal_rag.experiments.manager." + name, lambda *a, **kw: object()
         )
     run(cancel=lambda: True)
+    from codal_rag.experiments.report import evaluate
+
+    partial = evaluate(data, root, mode="human", partial=True)
+    assert not partial["official"] and partial["partial"]
+    assert len(partial["missing_observations"]) == len(PRIMARY) * 200
+    assert partial["overall"]["P2"]["grounded_claim_f1"]["missing"] == 180
     frozen = path.read_bytes()
     execute(
         data,
@@ -361,3 +367,26 @@ def test_gate_and_drift(tmp_path, smoke_config, monkeypatch):
     assert not check_registration(root, spec)
     with pytest.raises(ValueError, match="superseded"):
         run(resume=True, cancel=lambda: True)
+
+
+def test_freeze_registers_contrasts_and_both_encoder_revisions(tmp_path, smoke_config):
+    from codal_rag.experiments.registry import COMPARISONS
+
+    data = contract_double()
+    cfg = Settings(
+        embedding_revision="rev", generator_revision="rev", reranker_revision="rev"
+    )
+    sources = inputs(tmp_path, data, cfg)
+    study = tmp_path / "study"
+    path = freeze(study, data, smoke_config, cfg, **sources)
+    plan = load_json(path)["protocol"]["evaluation"]
+    assert plan["primary"] == ["B2", "P2"]
+    assert plan["comparisons"] == [
+        list(pair) for pair in COMPARISONS if set(pair) <= set(PRIMARY)
+    ]
+    selection = load_json(sources["selection"])
+    alternate = next(k for k in PROFILES if k != cfg.embedding)
+    selection["models"][alternate]["profile"]["revision"] = "main"
+    save_json(selection, sources["selection"])
+    with pytest.raises(ValueError, match="development profile"):
+        freeze(tmp_path / "new", data, smoke_config, cfg, **sources)

@@ -10,7 +10,13 @@ from typing import TypedDict
 from codal_rag.benchmark.schema import validate
 from codal_rag.evaluation import judging
 from codal_rag.evaluation.unified import mean
-from codal_rag.experiments.registry import PRIMARY, PROFILES, REGISTRY, Settings
+from codal_rag.experiments.registry import (
+    COMPARISONS,
+    PRIMARY,
+    PROFILES,
+    REGISTRY,
+    Settings,
+)
 from codal_rag.indexing import metadata
 from codal_rag.pipelines import trial
 from codal_rag.pipelines.research import package_fingerprint
@@ -18,6 +24,15 @@ from codal_rag.storage.json_io import digest, load_json, save_once
 
 EVALUATION = "4.0"
 VERSION = "research-freeze/1"
+
+
+def _pinned(value):
+    return isinstance(value, str) and value.strip().lower() not in (
+        "",
+        "main",
+        "latest",
+        "master",
+    )
 
 
 class ResearchFreezeManifest(TypedDict):
@@ -84,7 +99,7 @@ def selection_result(data, cfg, result):
         revision = row["profile"]["revision"]
         profile = replace(cfg, embedding=name, embedding_revision=revision).profile()
         if (
-            not revision.strip()
+            not _pinned(revision)
             or profile != row["profile"]
             or set(row["scores"]) != {"B1", "P1"}
         ):
@@ -138,9 +153,10 @@ def _protocol(data, app, cfg, audit, selection, decision):
         if getattr(cfg, name):
             versions.extend([getattr(cfg, name), getattr(cfg, name + "_revision")])
     if (
-        cfg.estimate_tokens
+        cfg.version != Settings().version
+        or cfg.estimate_tokens
         or cfg.smoke
-        or any(v.strip().lower() in ("", "main", "latest", "master") for v in versions)
+        or not all(_pinned(v) for v in versions)
     ):
         raise ValueError("Official study requires pinned models and exact tokenizer")
     from codal_rag.documents.audit import verify_report
@@ -179,6 +195,10 @@ def _protocol(data, app, cfg, audit, selection, decision):
             version=EVALUATION,
             metrics=["recall@5", "grounded_claim_f1"],
             primary=["B2", "P2"],
+            comparisons=[
+                [a, b] for a, b in COMPARISONS if a in PRIMARY and b in PRIMARY
+            ],
+            direction="right_minus_left",
             structural=[["B6", "P2"], ["A1", "P2"]],
             bootstrap=10000,
             seed=cfg.seed,

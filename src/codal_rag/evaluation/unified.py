@@ -167,7 +167,9 @@ def score(q, record, docs, mode="deterministic", judgment=None, *, legacy=False)
         }:
             raise ValueError("Mismatched or incomplete adjudication")
         if mode == "human" and (
-            not judgment.get("reviewer_id") or judgment.get("judge")
+            not isinstance(judgment.get("reviewer_id"), str)
+            or not judgment["reviewer_id"].strip()
+            or judgment.get("judge")
         ):
             raise ValueError("Human reviewer required")
         if mode in ("llm", "hybrid") and not judgment.get("judge"):
