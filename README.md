@@ -30,15 +30,16 @@ python -m codal_rag codalbench-template --output data/codalbench.json
 
 ## Install on Windows (PowerShell)
 
-Python 3.10–3.13 is declared supported; Python 3.12 is recommended and was tested on Linux. Windows and Ubuntu offline CI results are listed in the testing report. Verify live models and APIs in your environment.
+The offline matrix uses Python 3.12, including 3.12.3 on Windows. The [PowerShell guide](docs/codalbench-guide.md) covers existing environments, interpreter selection, Conda isolation, UTF-8 and the 18 synthetic checkpoints. The [test report](docs/testing-report.md) separates offline coverage from external checks.
+
+For a fresh checkout with standalone Python 3.12 selected in the launcher, run the following in a clean PowerShell session.
 
 ```powershell
-git clone https://github.com/hhhesssammm/Codal_RAG_LLM.git
-cd Codal_RAG_LLM
-git switch feat/codal-intelligence-ui
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev,ui]"
+git clone --branch feat/thesis-protocol-alignment https://github.com/hhhesssammm/Codal_RAG_LLM.git
+Set-Location Codal_RAG_LLM
+py -3.12 -I -m venv .venv
+.\.venv\Scripts\python.exe -m pip --isolated install -r requirements/research.lock -e .
+.\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -53,7 +54,7 @@ Core installation (`pip install -e .`) includes NumPy, PyYAML, and CPU FAISS. Ex
 | `ui` | Streamlit |
 | `dev` | Pytest, Ruff, wheel build checks |
 
-Install real-model/API support only when needed: `python -m pip install -e ".[models,llm,ui,dev]"`. Model weights are downloaded on first explicit use unless `embedding.local_files_only` is true. Importing modules and asking for CLI help never downloads weights or calls APIs.
+The offline lock includes the API client. For model and conversion dependencies, use `python -m pip install -r requirements/full-research.lock -e .` in a separate environment. Model weights are downloaded on first explicit use unless `embedding.local_files_only` is true. Importing modules and asking for CLI help never downloads weights or calls APIs.
 
 ## Offline smoke run
 
@@ -129,8 +130,8 @@ Documents are identified by their path relative to the supplied input directory,
 ```powershell
 # Existing checkout and project virtual environment, from the repository root
 git fetch origin
-git switch feat/codal-intelligence-ui
-git pull --ff-only origin feat/codal-intelligence-ui
+git switch feat/thesis-protocol-alignment
+git pull --ff-only origin feat/thesis-protocol-alignment
 .\.venv\Scripts\python.exe -m streamlit run apps/streamlit_app.py
 ```
 
@@ -149,7 +150,7 @@ python -m compileall src apps tests
 python -m pytest -q
 python -m pip check
 python -m ruff check src apps tests
-python -m build --no-isolation
+python -m build
 ```
 
 An incomplete batch is not scored. Semantic metrics are `null` when disabled/unavailable, with the reason included. Structural citation validity and embedding similarity are explicitly separate from factual entailment. No performance superiority of Proposed over Baseline is claimed.

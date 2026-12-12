@@ -2,23 +2,86 @@
 
 نسخهٔ جدید از همان بستهٔ پایتون و همان برنامهٔ Streamlit استفاده می‌کند. مسیر پیش‌فرض کار پژوهشی `data/codalbench` است. گزارش‌ها و دادهٔ مرجع را از مخزن عمومی بیرون نگه دارید.
 
-## ۱. نصب در PowerShell
+## ۱. نصب و بررسی در PowerShell
 
-از ریشهٔ مخزن کار کنید. اگر در شاخهٔ دیگری تغییر ذخیره‌نشده دارید، ابتدا آن را محفوظ نگه دارید.
+### به‌روزرسانی محیط سالم قبلی
+
+از ریشهٔ مخزن اجرا کنید. ابتدا خروجی وضعیت Git را ببینید و اگر تغییر محلی دارید آن را حفظ کنید. این به‌روزرسانی نسخهٔ وابستگی‌ها را عوض نمی‌کند. اگر قبلاً با `-e .` نصب کرده‌اید، همان محیط کافی است.
 
 ```powershell
-git fetch origin
-git switch feat/thesis-protocol-alignment
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements/research.lock -e .
-python -m pytest -q
-python -m streamlit run apps/streamlit_app.py
+git status --short --branch
+if ((git branch --show-current) -ne 'feat/thesis-protocol-alignment') { throw 'Check the current branch' }
+git pull --ff-only origin feat/thesis-protocol-alignment
+if ($LASTEXITCODE -ne 0) { throw 'Update failed' }
+git log -1 --oneline
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+& $py -m pip check
+& $py -c "import sys, codal_rag; print(sys.executable, sys.version, codal_rag.__file__)"
 ```
 
-در لینوکس برای ساخت محیط از `python3.12 -m venv .venv` و برای فعال‌سازی از `source .venv/bin/activate` استفاده کنید. برای کار با Markdown، بازبینی و تست آفلاین نیازی به وزن مدل نیست. نسخهٔ کامل شامل کتابخانه‌های مدل و تبدیل PDF سنگین‌تر است. ابتدا سازگاری PyTorch با دستگاه را بررسی کنید. نسخهٔ کامل صرفاً حل وابستگی شده و اجرای کامل آن تأیید نشده است.
+مسیر بسته باید به `src\codal_rag` همین مخزن برسد. در صورت نصب قدیمی به صورت wheel، فقط خود بسته را با `& $py -m pip install --no-deps -e .` به‌روز کنید. مراحل ساخت محیط تازه را برای محیط موجود اجرا نکنید.
+
+### ساخت محیط تازه، فقط برای نصب اول
+
+PowerShell تازه‌ای خارج از محیط فعال Conda باز کنید. دستورهای زیر متغیرهای همین نشست را تنظیم می‌کنند. با `py -0p` مسیر مفسر مستقل CPython را بررسی کنید. اگر انتخاب خودکار به Anaconda می‌رسد، مقدار `$base` را به مسیر کامل مفسر مستقل ۳٫۱۲ تغییر دهید. برای بازسازی دقیق اجرای گزارش‌شده، نسخهٔ ۳٫۱۲٫۳ را انتخاب کنید.
 
 ```powershell
+if (Test-Path .\.venv) { throw 'An environment already exists' }
+Remove-Item Env:PYTHONPATH, Env:PYTHONHOME -ErrorAction SilentlyContinue
+$env:PYTHONNOUSERSITE = '1'
+py -0p
+$base = py -3.12 -I -c "import sys; print(sys.executable)"
+& $base -I -c "import sys; from pathlib import Path; print(sys.executable, sys.version); assert sys.version_info[:2] == (3, 12) and not (Path(sys.base_prefix) / 'conda-meta').exists()"
+if ($LASTEXITCODE -ne 0) { throw 'Select standalone CPython 3.12' }
+& $base -I -m venv .venv
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+& $py -m pip --isolated install -r requirements/research.lock -e .
+if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+& $py -m pip check
+```
+
+### ممیزی جداسازی و تست آفلاین
+
+وجود مسیر کتابخانهٔ استاندارد مفسر پایه در `sys.path` طبیعی است. مسیر `site-packages` محیط پایه یا حساب کاربر نباید وارد محیط مجازی شود. در خروجی `pyvenv.cfg` مقدار `include-system-site-packages` باید `false` باشد. بررسی زیر را با همان مفسر مورد استفاده در تست اجرا کنید. استفاده از مسیر کامل وابستگی به فعال‌سازی PowerShell را برطرف می‌کند.
+
+```powershell
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+Get-Content .\.venv\pyvenv.cfg -Encoding UTF8
+& $py -m pip --version
+@'
+import site, sys
+from pathlib import Path
+root = Path('.venv').resolve()
+print(sys.executable, sys.version, sys.base_prefix)
+print(*sys.path, sep='\n')
+assert Path(sys.prefix).resolve() == root
+assert sys.prefix != sys.base_prefix and not site.ENABLE_USER_SITE
+assert 'include-system-site-packages = false' in (root / 'pyvenv.cfg').read_text(encoding='utf-8').lower().splitlines()
+assert not any('site-packages' in [part.lower() for part in Path(p).parts]
+               and not Path(p).resolve().is_relative_to(root) for p in sys.path)
+'@ | & $py -
+if ($LASTEXITCODE -ne 0) { throw 'Check virtual environment isolation' }
+$env:PYTHONUTF8 = '1'
+$env:OMP_NUM_THREADS = '1'
+$env:HF_HUB_OFFLINE = '1'
+& $py -m pip check
+& $py -m pytest -q -s tests/integration/test_thesis.py::test_checkpoint_and_frozen_controls
+& $py -X warn_default_encoding -m pytest -q -W error::EncodingWarning -W error::pytest.PytestUnraisableExceptionWarning
+& $py -m ruff check .
+& $py -m build
+& $py -m streamlit run apps/streamlit_app.py
+```
+
+برای تکرار کنترل کدگذاری ویندوز می‌توانید در نشست جداگانه `PYTHONUTF8` را روی `0` بگذارید و همان تست‌ها را اجرا کنید. نصب وابستگی‌ها و ساخت ایزولهٔ بسته ممکن است به دسترسی به مخزن بسته‌ها نیاز داشته باشد. تست‌های پیش‌فرض به اینترنت، وزن مدل و کلید API نیاز ندارند.
+
+در لینوکس از `python3.12 -I -m venv .venv` و `source .venv/bin/activate` استفاده کنید و سپس `python -m pip install -r requirements/research.lock -e .` و `python -m pip check` را اجرا کنید. در ادامهٔ راهنما، در صورت فعال نبودن محیط، به جای `python` از `& $py` در PowerShell استفاده کنید.
+
+### وابستگی‌های اختیاری
+
+فایل `research.lock` شامل وابستگی‌های تست، Streamlit، FAISS و کلاینت OpenAI است. فراخوانی زندهٔ API انتخابی است. برای مدل‌های واقعی و تبدیل PDF از محیطی جدا با `full-research.lock` استفاده کنید. سازگاری PyTorch با دستگاه و وزن مدل به بررسی مستقل نیاز دارد. تست‌های علامت‌خورده با `external` پیش‌فرض اجرا نمی‌شوند. جزئیات در [گزارش آزمون](testing-report.md) ثبت شده است.
+
+```powershell
+# In an activated, separate environment for real models and converters
 python -m pip install -r requirements/full-research.lock -e .
 Copy-Item configs/thesis.json configs/thesis.private.json
 ```

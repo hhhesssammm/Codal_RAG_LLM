@@ -12,8 +12,8 @@
 
 ```powershell
 git fetch origin
-git switch feat/codal-intelligence-ui
-git pull --ff-only origin feat/codal-intelligence-ui
+git switch feat/thesis-protocol-alignment
+git pull --ff-only origin feat/thesis-protocol-alignment
 .\.venv\Scripts\python.exe -m streamlit run apps/streamlit_app.py
 ```
 
