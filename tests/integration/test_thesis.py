@@ -1,6 +1,8 @@
 from copy import deepcopy
 from dataclasses import replace
 import json
+import os
+from pathlib import Path
 import pytest
 from codal_rag.experiments.registry import PRIMARY, Settings
 from codal_rag.experiments.manager import execute, read_record
@@ -69,6 +71,8 @@ def checkpoint_diagnostics(root, report):
             status=record["response"]["status"],
             stop=record.get("stop"),
             error=record.get("error_type"),
+            errno=record.get("errno"),
+            winerror=record.get("winerror"),
         )
 
 
@@ -128,6 +132,95 @@ def test_checkpoint_and_frozen_controls(tmp_path, smoke_config):
     save_json({}, first)
     with pytest.raises(ValueError, match="digest"):
         evaluate(data, root)
+
+
+def test_b5_windows_cache_path_and_isolation(tmp_path, smoke_config, monkeypatch):
+    """Emulate a 94-character pytest root with legacy Windows path limits."""
+    doc, q = sample()
+    data = snapshot([doc], [q], "1", "1")
+    cfg = Settings(smoke=True, repeats=2)
+    real_replace = os.replace
+    writes = []
+
+    def bounded_replace(source, dest):
+        if ".metadata" in Path(dest).parts:
+            for path in (source, dest):
+                # Include the separator. Keep the test independent of the host's
+                # temporary directory and whether Windows long paths are enabled.
+                if 94 + 1 + len(str(Path(path).relative_to(tmp_path))) >= 260:
+                    raise FileNotFoundError(2, "simulated path limit")
+            writes.append(Path(dest))
+        return real_replace(source, dest)
+
+    monkeypatch.setattr(os, "replace", bounded_replace)
+
+    def run(name, app, dataset):
+        root = execute(
+            dataset,
+            app,
+            cfg,
+            ["B5"],
+            tmp_path / name,
+            generator=Fixture(),
+            counter=Estimate(),
+        )
+        checks = list(checkpoint_diagnostics(root, evaluate(dataset, root)))
+        assert len(checks) == 2
+        assert all(c["f1"] == 1 and not c["failure"] for c in checks), checks
+
+    run("initial", smoke_config, data)
+    run("warm", smoke_config, data)
+    assert len(writes) == 1
+    other = replace(smoke_config.llm, base_url="https://other.invalid")
+    run("provider", replace(smoke_config, llm=other), data)
+    # A second document changes split identity without changing the first chunk.
+    from codal_rag.documents.canonical import build
+    from tests.unit.test_documents import META
+
+    extra = build(dict(META, document_id="other"), [(1, "سند دیگر")])
+    run("corpus", smoke_config, snapshot([doc, extra], [q], "2", "2"))
+    assert len(set(writes)) == len(writes) == 4
+    for path in writes:
+        assert path.parent == tmp_path / ".metadata"
+        assert path.stem == digest(load_json(path)["config"])
+
+
+def test_b5_cache_io_error_stays_a_system_failure(tmp_path, smoke_config, monkeypatch):
+    doc, q = sample()
+    data = snapshot([doc], [q], "1", "1")
+    real_replace = os.replace
+
+    def missing(source, dest):
+        if ".metadata" in Path(dest).parts:
+            raise FileNotFoundError(2, "private path must not be logged")
+        return real_replace(source, dest)
+
+    monkeypatch.setattr(os, "replace", missing)
+    root = execute(
+        data,
+        smoke_config,
+        Settings(smoke=True, repeats=2),
+        ["B1", "B5"],
+        tmp_path / "run",
+        generator=Fixture(),
+        counter=Estimate(),
+    )
+    report = evaluate(data, root)
+    checks = list(checkpoint_diagnostics(root, report))
+    failed = [c for c in checks if c["f1"] != 1 or c["failure"]]
+    assert [c["task"] for c in failed] == ["0-B5-q", "1-B5-q"]
+    assert report["overall"]["B5"]["grounded_claim_f1"]["mean"] is None
+    for c in failed:
+        assert c["f1"] is None and c["failure"] == 1
+        assert c["status"] == "system_failure"
+        assert c["stop"] == "preparation_or_diagnostic_failure"
+        assert c["error"] == "FileNotFoundError" and c["errno"] == 2
+        assert not c["ranking"] and not c["claims"] and not c["context"]
+        assert c["complete"] is None
+    assert all(
+        "private path" not in p.read_text(encoding="utf-8")
+        for p in root.rglob("*.json")
+    )
 
 
 def test_oracle_and_judgment(tmp_path, smoke_config):

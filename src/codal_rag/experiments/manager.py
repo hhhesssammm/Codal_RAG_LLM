@@ -15,7 +15,7 @@ from codal_rag.benchmark.schema import public, validate
 from codal_rag.experiments.registry import REGISTRY
 from codal_rag.extraction.atomic import SYSTEM
 from codal_rag.extraction.tokens import ModelCounter, Estimate
-from codal_rag.indexing.metadata import PROMPT
+from codal_rag.indexing.metadata import PROMPT, MetadataCache
 from codal_rag.llm.client import LLMClient
 from codal_rag.pipelines.research import package_fingerprint
 from codal_rag.pipelines.trial import trial, empty
@@ -217,10 +217,11 @@ def execute(
             else Corpus(
                 documents,
                 cfg,
-                root.parent
-                / ".metadata"
-                / spec["provider_hash"]
-                / spec["split_corpus_hash"],
+                MetadataCache(
+                    root.parent / ".metadata",
+                    spec["provider_hash"],
+                    spec["split_corpus_hash"],
+                ),
                 client=generator,
                 reranker=reranker,
             )
@@ -296,6 +297,11 @@ def execute(
                                 error_type=type(exc).__name__,
                                 stop="preparation_or_diagnostic_failure",
                             )
+                            if isinstance(exc, OSError):
+                                # Preserve OS diagnostics without storing filenames,
+                                # request bodies or arbitrary exception messages.
+                                record["errno"] = exc.errno
+                                record["winerror"] = getattr(exc, "winerror", None)
                         if record["response"]["status"] != "system_failure":
                             break
                         entry["attempts"].append(
