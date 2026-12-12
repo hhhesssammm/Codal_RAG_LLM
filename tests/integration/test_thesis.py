@@ -3,7 +3,7 @@ from dataclasses import replace
 import json
 import pytest
 from codal_rag.experiments.registry import PRIMARY, Settings
-from codal_rag.experiments.manager import execute
+from codal_rag.experiments.manager import execute, read_record
 from codal_rag.experiments.report import evaluate, export
 from codal_rag.extraction.tokens import Estimate
 from codal_rag.benchmark.schema import snapshot
@@ -27,6 +27,49 @@ class Fixture(Stub):
             return dict(claims=[], status="insufficient_evidence", answer="")
         c = dict(atom("a"), claim_text="متن نمونه", evidence_ids=keys[:1])
         return dict(claims=[c], status="answerable", answer=c["claim_text"])
+
+
+def checkpoint_diagnostics(root, report):
+    """Read each verified synthetic artifact, including attempts with no metric."""
+    tasks = load_json(root / "run.json")["tasks"]
+    for row in sorted(report["rows"], key=lambda r: r["task"]):
+        task = tasks[row["task"]]
+        record = read_record(root, task)
+        metrics = row["metrics"]
+        yield dict(
+            method=task["method"],
+            repeat=task["repeat"],
+            task=row["task"],
+            ranking=[
+                (hit["rank"], hit["chunk"]["chunk_id"], hit["score"])
+                for hit in record["ranking"]
+            ],
+            spans={
+                hit["chunk"]["chunk_id"]: [
+                    (
+                        s["block_id"],
+                        s["start"],
+                        s["end"],
+                        s.get("row_id"),
+                        s.get("column_id"),
+                    )
+                    for s in hit["chunk"]["source_spans"]
+                ]
+                for hit in record["ranking"]
+            },
+            context=[h["chunk"]["chunk_id"] for h in record["context"]],
+            claims=[
+                (c["claim_text"], c["evidence_ids"])
+                for c in record["response"]["claims"]
+            ],
+            decisions=row["claims"],
+            complete=metrics.get("final_complete"),
+            f1=metrics["grounded_claim_f1"],
+            failure=metrics["system_failure_rate"],
+            status=record["response"]["status"],
+            stop=record.get("stop"),
+            error=record.get("error_type"),
+        )
 
 
 def test_checkpoint_and_frozen_controls(tmp_path, smoke_config):
@@ -62,9 +105,21 @@ def test_checkpoint_and_frozen_controls(tmp_path, smoke_config):
         run()
     report = evaluate(data, root, resamples=10)
     assert report["status"] == "synthetic"
+    checks = list(checkpoint_diagnostics(root, report))
+    assert len(checks) == 18
+    for check in checks:
+        print("checkpoint", json.dumps(check, ensure_ascii=True, separators=(",", ":")))
+    failed = [check for check in checks if check["f1"] != 1 or check["failure"]]
+    means = {
+        k: v["grounded_claim_f1"]
+        for k, v in report["overall"].items()
+        if v["grounded_claim_f1"]["mean"] != 1
+    }
     assert all(
         v["grounded_claim_f1"]["mean"] == 1 for v in report["overall"].values()
-    ), report["rows"][0]
+    ), {"failed_repeats": failed, "failed_means": means}
+    # A missing repeat is excluded by a macro mean, so test all 18 as well.
+    assert not failed, failed
     assert len(report["paired"]) == 24
     assert (export(report, root) / "results.csv").is_file()
     file = save_json(data, tmp_path / "data.json")
