@@ -45,5 +45,5 @@ jobs:
       - name: Audit the 18 synthetic checkpoints
         run: python -m pytest -q -s tests/integration/test_thesis.py::test_checkpoint_and_frozen_controls
       - name: Run all offline checks
-        run: python -m pytest -q
+        run: python -m pytest -q -W error::pytest.PytestUnraisableExceptionWarning
       - run: python -m build

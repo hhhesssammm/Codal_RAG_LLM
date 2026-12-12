@@ -1,28 +1,84 @@
+from contextvars import ContextVar
+from functools import wraps
 from pathlib import Path
 import socket
-import sys
 import pytest
 
 from codal_rag.config import load_config
 from codal_rag.chunking.tokenization import WhitespaceTokenizer
 
 
+# Only an ephemeral listener created inside the standard library's socketpair
+# may receive a connection. No call-stack names or process-wide unlock window.
+_pair_target = ContextVar("offline_pair_target", default=None)
+
+
+def _inside_socketpair(factory):
+    @wraps(factory)
+    def pair(*args, **kwargs):
+        token = _pair_target.set(())
+        try:
+            return factory(*args, **kwargs)
+        finally:
+            _pair_target.reset(token)
+
+    return pair
+
+
 @pytest.fixture(autouse=True)
 def no_network(request, monkeypatch):
-    if request.node.get_closest_marker('external'):
+    if request.node.get_closest_marker("external"):
         return
-    connect = socket.socket.connect
-    def blocked(sock, address):
-        # Windows asyncio creates its self-pipe via a loopback socket pair.
-        if (sys.platform == "win32" and isinstance(address,tuple) and address[0] in ("127.0.0.1","::1")
-                and sys._getframe(1).f_code.co_name == "_fallback_socketpair"):
-            return connect(sock,address)
-        raise AssertionError('Default tests must not access external services')
-    monkeypatch.setattr(socket.socket, 'connect', blocked)
-    monkeypatch.setenv('HF_HUB_OFFLINE', '1')
-    monkeypatch.setenv('TRANSFORMERS_OFFLINE', '1')
-    for key in ('CODAL_CONFIG', 'CODAL_PROJECT_ROOT', 'CODAL_LLM_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL'):
+
+    bind = socket.socket.bind
+
+    def track_pair_bind(sock, address):
+        result = bind(sock, address)
+        if (
+            _pair_target.get() == ()
+            and sock.type == socket.SOCK_STREAM
+            and sock.family in (socket.AF_INET, socket.AF_INET6)
+            and address[0] in ("127.0.0.1", "::1")
+            and address[1] == 0
+        ):
+            _pair_target.set((sock.family, sock.getsockname()[:2]))
+        return result
+
+    def blocked(*args, **kwargs):
+        raise AssertionError("Default tests must not access external services")
+
+    def restrict(connect):
+        def guarded(sock, address):
+            if (
+                isinstance(address, tuple)
+                and sock.type == socket.SOCK_STREAM
+                and _pair_target.get() == (sock.family, address[:2])
+            ):
+                _pair_target.set(None)  # one connection, including nonblocking connect
+                return connect(sock, address)
+            return blocked()
+
+        return guarded
+
+    monkeypatch.setattr(socket, "socketpair", _inside_socketpair(socket.socketpair))
+    monkeypatch.setattr(socket.socket, "bind", track_pair_bind)
+    for name in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, name, restrict(getattr(socket.socket, name)))
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    for name in ("sendto", "sendmsg"):
+        if hasattr(socket.socket, name):
+            monkeypatch.setattr(socket.socket, name, blocked)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+    for key in (
+        "CODAL_CONFIG",
+        "CODAL_PROJECT_ROOT",
+        "CODAL_LLM_API_KEY",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+    ):
         monkeypatch.delenv(key, raising=False)
+    return _inside_socketpair
 
 
 @pytest.fixture
