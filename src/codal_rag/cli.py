@@ -155,7 +155,7 @@ def main(argv=None) -> int:
         elif args.command == 'validate-benchmark':
             from codal_rag.evaluation.benchmark import load_benchmark
             data = load_json(args.dataset)
-            if data.get("schema_version")==3:
+            if data.get("schema_version") in (3,4):
                 from codal_rag.benchmark.schema import validate
                 validate(data)
                 if args.full_protocol and data["mode"]!="proposal":

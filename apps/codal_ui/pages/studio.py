@@ -271,22 +271,6 @@ def editor(db, docs, doc, actor, cfg):
             "منشأ پرسش", row["question_origin"], key=namespace + "origin"
         )
         synthetic = st.checkbox("نمونهٔ مصنوعی", row["synthetic"], key=namespace + "syn")
-    numerical = {}
-    if task == "numerical_reasoning":
-        st.subheader("مرجع عددی")
-        cols = st.columns(2)
-        for i, (field, title) in enumerate(
-            (
-                ("expected_calculation", "عملیات محاسبه"),
-                ("numerical_ground_truth", "مقدار مرجع با علامت"),
-                ("expected_units", "واحد مورد انتظار"),
-                ("expected_financial_period", "دورهٔ مالی مرجع"),
-            )
-        ):
-            value = row.get(field)
-            numerical[field] = cols[i % 2].text_input(
-                title, "" if value is None else str(value), key=namespace + field
-            )
     st.subheader("گزاره‌های مستقل")
     st.caption(
         "هر مجموعهٔ جایگزین باید به‌تنهایی کافی باشد. برای شاهد مکمل، همان شمارهٔ مجموعه را انتخاب کنید."
@@ -322,6 +306,36 @@ def editor(db, docs, doc, actor, cfg):
         current.get("complementarity", ""),
         key=prefix + "reason",
     )
+    st.caption(
+        "در قرارداد JSON برای هر گزارهٔ عددی، numeric، مرجع، واحد، دوره، عملوندها و financial_policy را مستقل ثبت کنید. برای تاریخ بدون مقدار مالی non_numeric_reason لازم است."
+    )
+    quantitative = st.checkbox(
+        "گزارهٔ عددی",
+        value=current.get("numeric", current.get("numerical_ground_truth") is not None),
+        key=prefix + "numeric",
+    )
+    numeric = {}
+    if quantitative:
+        for field, title in (
+            ("expected_calculation", "عملیات محاسبه"),
+            ("numerical_ground_truth", "مقدار مرجع با علامت"),
+            ("expected_units", "واحد مورد انتظار"),
+            ("expected_financial_period", "دورهٔ مالی مرجع"),
+        ):
+            numeric[field] = st.text_input(
+                title, str(current.get(field, "")), key=prefix + field
+            )
+        st.caption(
+            "عملوندها را با شناسهٔ شاهد مرجع و سیاست تأییدشده وارد کنید. برای پیش‌نویس از وضعیت provisional استفاده کنید."
+        )
+        operands = st.text_area(
+            "عملوندهای JSON", dump(current.get("operands", [])), key=prefix + "operands"
+        )
+        policy = st.text_area(
+            "سیاست مالی JSON",
+            dump(current.get("financial_policy", {})),
+            key=prefix + "policy",
+        )
     groups = current.get("evidence_sets", [])
     group = st.selectbox(
         "مجموعهٔ شاهد",
@@ -340,7 +354,6 @@ def editor(db, docs, doc, actor, cfg):
             reference_answer=answer,
             question_origin=origin,
             synthetic=synthetic,
-            **numerical,
         )
 
     if st.button("افزودن شاهد انتخابی به گزاره", disabled=not label or s is None):
@@ -357,6 +370,27 @@ def editor(db, docs, doc, actor, cfg):
             evidence_sets=groups,
             complementarity=rationale,
         )
+        change["numeric"] = quantitative
+        if quantitative:
+            try:
+                change.update(
+                    numeric,
+                    operands=json.loads(operands),
+                    financial_policy=json.loads(policy),
+                )
+            except ValueError:
+                st.error("ساختار JSON عملوندها یا سیاست مالی معتبر نیست.")
+                return
+        else:
+            for field in (
+                "operands",
+                "financial_policy",
+                "expected_calculation",
+                "expected_units",
+                "expected_financial_period",
+                "numerical_ground_truth",
+            ):
+                change.pop(field, None)
         if cid == len(claims):
             claims.append(change)
         else:

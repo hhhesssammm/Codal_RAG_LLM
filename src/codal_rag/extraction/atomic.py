@@ -42,7 +42,7 @@ Statuses """
     + ". Labels "
     + ", ".join(TAXONOMY)
     + """.
-For computed values include operation (sum, difference, ratio, percentage, percentage_change,
+For numeric values include operation (identity for a reading, sum, difference, ratio, percentage, percentage_change,
 gross_profit_margin, operating_profit_margin, current_ratio, working_capital, revenue_share),
 result, result_unit, operands with evidence_id, quote, zero-based offset into evidence text,
 value, unit, period, role, scope (consolidated/separate), basis (forecast/actual) and
@@ -113,6 +113,7 @@ def parse(raw, hits, *, closed_book=False):
                     c["calculation"],
                     {k: SimpleNamespace(**evidence[k]) for k in refs},
                     strict=True,
+                    defer_result=True,
                 )
                 if number(str(c["calculation"]["result"])) not in numeric_tokens(
                     c["claim_text"]

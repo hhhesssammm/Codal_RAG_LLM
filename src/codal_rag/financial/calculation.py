@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from codal_rag.financial.policy import FinancialValidationPolicy
 import re
 
 from codal_rag.retrieval.scope import canonical
@@ -92,7 +96,14 @@ ROLES = {
 }
 
 
-def validate_calculation(check: dict, evidence_by_id: dict, *, strict=False) -> dict:
+def validate_calculation(
+    check: dict,
+    evidence_by_id: dict,
+    *,
+    strict=False,
+    policy: FinancialValidationPolicy | None = None,
+    defer_result=False,
+) -> dict:
     """Anchored row/cell quotes plus explicit periods and units are mandatory.
 
     Supported operations: identity (one table reading), ratio, percentage,
@@ -215,6 +226,12 @@ def validate_calculation(check: dict, evidence_by_id: dict, *, strict=False) -> 
         and periods[0] <= periods[1]
     ):
         raise ValueError("Current period must follow base period")
+    if (
+        policy is not None
+        and op == "percent_change"
+        and not all(re.fullmatch(r"\d{4}", v) for v in periods)
+    ):
+        raise ValueError("Unverified period order requires expert review")
     if families[0] == "percent":
         raise ValueError(
             "Percentage operands require an explicit percentage-point policy"
@@ -237,17 +254,23 @@ def validate_calculation(check: dict, evidence_by_id: dict, *, strict=False) -> 
     elif op == "ratio" and result_unit != "ratio":
         raise ValueError("Ratio result must be dimensionless")
     expected = number(str(check.get("result", "")))
-    if abs(actual - expected) > Decimal("0.01"):
+    if policy is not None:
+        if not policy.accepts(actual, expected, result_unit):
+            raise ValueError("Result outside registered policy")
+    elif not defer_result and abs(actual - expected) > Decimal("0.01"):
+        # Historical compatibility only. V4 evaluation supplies an explicit policy.
         raise ValueError(
             "Incorrect numerical reasoning (absolute rounding tolerance 0.01)"
         )
     return {
-        "valid": True,
+        "valid": None if defer_result else True,
         "computed_result": str(actual),
         "result_unit": result_unit,
         "operation": requested,
         "operands": trace,
-        "validation": "deterministic_arithmetic_with_anchored_operands",
+        "validation": "pending_result_policy"
+        if defer_result
+        else "deterministic_arithmetic_with_anchored_operands",
     }
 
 

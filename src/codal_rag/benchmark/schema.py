@@ -53,7 +53,7 @@ def public(q):
     return {"question_id": q["question_id"], "question_text": q["question_text"]}
 
 
-def validate_question(q, docs):
+def validate_question(q, docs, *, schema_version=4, official=False):
     if (
         not ID.fullmatch(q["question_id"])
         or q["task_type"] not in TASKS
@@ -98,13 +98,17 @@ def validate_question(q, docs):
         return
     if not claims or not q["reference_answer"].strip():
         raise ValueError("Reference and claims required")
-    if q["task_type"] == "numerical_reasoning" and any(
-        q.get(k) in (None, "")
-        for k in (
-            "numerical_ground_truth",
-            "expected_units",
-            "expected_financial_period",
-            "expected_calculation",
+    if (
+        schema_version == 3
+        and q["task_type"] == "numerical_reasoning"
+        and any(
+            q.get(k) in (None, "")
+            for k in (
+                "numerical_ground_truth",
+                "expected_units",
+                "expected_financial_period",
+                "expected_calculation",
+            )
         )
     ):
         raise ValueError("Numerical reference incomplete")
@@ -149,6 +153,26 @@ def validate_question(q, docs):
                 )
             if c["inference_level"] == "implicit" and len(units) != 1:
                 raise ValueError("Implicit reference must use one content unit")
+    if schema_version >= 4:
+        from codal_rag.financial.policy import validate_reference
+
+        numerical = q["task_type"] == "numerical_reasoning"
+        flags = [
+            validate_reference(c, docs, official=official, require_marker=numerical)
+            for c in claims
+        ]
+        if numerical and not any(flags):
+            raise ValueError("Numerical question requires claim-level references")
+        if any(
+            q.get(k) not in ("", None)
+            for k in (
+                "numerical_ground_truth",
+                "expected_units",
+                "expected_financial_period",
+                "expected_calculation",
+            )
+        ):
+            raise ValueError("Move numerical fields from question to individual claims")
     for group in q.get("gold_evidence_sets", []) + q.get(
         "alternative_evidence_sets", []
     ):
@@ -169,7 +193,7 @@ def validate_question(q, docs):
 
 def validate(data):
     if (
-        data["schema_version"] != 3
+        data["schema_version"] not in (3, 4)
         or data["mode"] not in ("custom", "proposal")
         or not data["dataset_version"]
         or not data["corpus_version"]
@@ -189,7 +213,12 @@ def validate(data):
     if not questions or len({q["question_id"] for q in questions}) != len(questions):
         raise ValueError("Empty or duplicate questions")
     for q in questions:
-        validate_question(q, docs)
+        validate_question(
+            q,
+            docs,
+            schema_version=data["schema_version"],
+            official=data["mode"] == "proposal",
+        )
         if q["synthetic"] != data["synthetic"]:
             raise ValueError("Mixed synthetic and real samples")
     if data.get("taxonomy_version") != VERSION or data.get("taxonomy_hash") != digest(
@@ -235,7 +264,7 @@ def validate(data):
 
 def snapshot(documents, questions, version, corpus_version, mode="custom"):
     data = dict(
-        schema_version=3,
+        schema_version=4,
         taxonomy_version=VERSION,
         taxonomy_hash=digest(TAXONOMY),
         dataset_version=version,

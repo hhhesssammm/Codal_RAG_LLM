@@ -67,7 +67,14 @@ def retrieval(q, record, docs):
     }
 
 
-def numeric(g, p, q):
+def numeric(g, p, q, cited=()):
+    if "financial_policy" in g:
+        from codal_rag.financial.policy import compare_prediction
+
+        return compare_prediction(g, p, cited)
+    if g.get("numeric") is True:
+        raise ValueError("Numerical claim missing financial policy")
+    # Read-only v3 compatibility path.
     reference = g.get("numerical_ground_truth")
     if reference is None and len(q["gold_claims"]) == 1:
         reference = q.get("numerical_ground_truth")
@@ -202,7 +209,7 @@ def score(q, record, docs, mode="deterministic", judgment=None):
             if g and g["inference_level"] == "latent"
             else None
         )
-        num = numeric(g, p, q) if g else None
+        num = numeric(g, p, q, cited) if g else None
         if mode != "deterministic" and j.get("numerical_correct") is False:
             num = False
         semantic = bool(g and j["semantic_correct"])
