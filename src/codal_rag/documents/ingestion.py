@@ -100,6 +100,7 @@ class Archive:
             source_hash=sha,
             document_type="annual_board_activity",
             converter=adapter.name,
+            supersedes=supersedes,
         )
         key = meta["document_id"]
         original = sha + (".md" if isinstance(adapter, Markdown) else ".pdf")
@@ -162,3 +163,40 @@ class Archive:
                 ),
             )
         return doc
+
+    def correct(self, document_id, pages, *, reviewer, reason, prior_hash):
+        """Publish a reviewed Markdown revision, preserving the original and snapshots."""
+        if not reviewer.strip() or not reason.strip():
+            raise ValueError("Manual corrections need a reviewer and rationale")
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            row = self.db.execute(
+                "SELECT snapshot,sha FROM reports WHERE id=? AND active", (document_id,)
+            ).fetchone()
+            if not row:
+                raise ValueError("Unknown report")
+            old = load_json(self.root / row[0])
+            self.original(row[1])
+            pages = list(pages)
+            if digest(old) != prior_hash or old.get("page_numbers") != [
+                n for n, _ in pages
+            ]:
+                raise ValueError("Stale conversion or changed page mapping")
+            meta = old["metadata"].copy()
+            meta["corrections"] = [
+                *meta.get("corrections", []),
+                dict(
+                    previous=prior_hash,
+                    reviewer=reviewer,
+                    reason=reason,
+                    markdown_hash=digest(old["markdown"]),
+                ),
+            ]
+            new = build(meta, pages)
+            target = digest(new) + ".json"
+            save_json(new, self.root / target)
+            self.db.execute(
+                "UPDATE reports SET snapshot=? WHERE id=? AND active",
+                (target, document_id),
+            )
+        return new

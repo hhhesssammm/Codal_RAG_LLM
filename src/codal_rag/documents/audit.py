@@ -68,3 +68,186 @@ def audit(reference, predicted, target=60):
             k: dict(value=correct[k] / v if v else None, n=v) for k, v in n.items()
         },
     )
+
+
+CONVERTERS = ("docling", "pymupdf4llm")
+STRATA = {"text", "table", "scanned"}
+ERRORS = (
+    "rtl",
+    "zwnj",
+    "digits",
+    "negative_sign",
+    "merged_cells",
+    "header_repetition",
+    "unit_inheritance",
+    "period_alignment",
+    "page_provenance",
+)
+TARGET = 60
+
+
+def _index(rows, *, reference=False):
+    result = {}
+    for page in rows:
+        number = page["page_number"]
+        key = (page["source_hash"], number)
+        if type(number) is not int or number < 1 or key in result:
+            raise ValueError("Invalid or duplicate page mapping")
+        if (
+            not isinstance(page["text"], str)
+            or not isinstance(page["headings"], dict)
+            or not isinstance(page["cells"], dict)
+        ):
+            raise ValueError("Invalid page content")
+        if reference:
+            if (
+                page["stratum"] not in STRATA
+                or not page.get("source_location")
+                or not page["text"].strip()
+            ):
+                raise ValueError("Invalid annotated page, location or stratum")
+            if page["stratum"] == "table" and not page["cells"]:
+                raise ValueError("Table reference requires cells")
+            for title, level in page["headings"].items():
+                if not title.strip() or type(level) is not int or level <= 0:
+                    raise ValueError("Missing heading text or level")
+            for cell in page["cells"].values():
+                if (
+                    any(
+                        cell.get(k) in (None, "")
+                        for k in ("value", "row", "column", "source_location")
+                    )
+                    or not {"period", "unit", "negative"} <= cell.keys()
+                ):
+                    raise ValueError("Incomplete human cell coordinates")
+        else:
+            if not isinstance(page.get("errors"), list) or set(page["errors"]) - set(
+                ERRORS
+            ):
+                raise ValueError("Record reviewed page error categories")
+        result[key] = page
+    return result
+
+
+def _controlled(documents):
+    from codal_rag.storage.json_io import digest
+
+    result = {}
+    for d in documents:
+        m = d["metadata"]
+        sha = m["source_hash"]
+        if sha in result:
+            raise ValueError("Duplicate original in conversion inventory")
+        result[sha] = dict(
+            document_id=m["document_id"],
+            document_version=m["document_version"],
+            converter=m.get("converter"),
+            version=m.get("converter_version"),
+            markdown_hash=digest(d["markdown"]),
+            blocks_hash=digest(d["blocks"]),
+            pages=d.get("page_numbers", []),
+            history=m.get("corrections", []),
+        )
+    return result
+
+
+def conversion_report(reference, converters, documents, decision):
+    """Recomputable paired evidence. Explicit reviewer observations, no score cutoff."""
+    from codal_rag.storage.json_io import digest
+
+    if (
+        set(converters) != set(CONVERTERS)
+        or not reference["annotation_version"]
+        or not reference["annotator"]
+    ):
+        raise ValueError("Both converters and a versioned annotation required")
+    if type(reference["synthetic"]) is not bool:
+        raise ValueError("Declare source provenance")
+    inventory = _controlled(documents)
+    ref = _index(reference["pages"], reference=True)
+    if len(ref) != TARGET:
+        raise ValueError("Exactly 60 distinct annotated pages required")
+    for sha, page in ref:
+        if sha not in inventory or page not in inventory[sha]["pages"]:
+            raise ValueError("Original hash or page mapping differs")
+    strata = Counter(r["stratum"] for r in ref.values())
+    absent = reference["absent_strata"]
+    if set(absent) != STRATA - strata.keys() or not all(
+        isinstance(v, str) and v.strip() for v in absent.values()
+    ):
+        raise ValueError("Explain absent strata")
+    scores = {}
+    complete = True
+    for name in CONVERTERS:
+        system = converters[name]
+        if not isinstance(system["version"], str) or not system["version"].strip():
+            raise ValueError("Missing converter version")
+        pages = _index(system["pages"])
+        if set(pages) - set(ref):
+            raise ValueError("Converter page outside selected sample")
+        missing = sorted(set(ref) - set(pages))
+        complete &= not missing
+        for key, p in pages.items():
+            if p.get("stratum", ref[key]["stratum"]) != ref[key]["stratum"]:
+                raise ValueError("Page classification mismatch")
+        scores[name] = dict(
+            version=system["version"],
+            missing_pages=[list(x) for x in missing],
+            errors={k: sum(k in p["errors"] for p in pages.values()) for k in ERRORS},
+            **audit(reference["pages"], system["pages"]),
+        )
+    if decision.get("status") not in {"pending", "approved", "rejected"}:
+        raise ValueError("Invalid review status")
+    if decision["status"] != "pending" and not all(
+        isinstance(decision.get(k), str) and decision[k].strip()
+        for k in ("reviewer", "reason")
+    ):
+        raise ValueError("Reviewer and decision rationale required")
+    if decision["status"] == "approved":
+        selected = decision["selected"]
+        if (
+            not complete
+            or selected not in CONVERTERS
+            or not reference.get("human_reviewed") is True
+        ):
+            raise ValueError("Cannot approve incomplete audit")
+        exceptions = decision.get("exceptions", {})
+        deviating = {sha for sha, d in inventory.items() if d["converter"] != selected}
+        if set(exceptions) != deviating:
+            raise ValueError("Unregistered converter exception")
+        for sha, item in inventory.items():
+            name = item["converter"]
+            if name not in converters or item["version"] != converters[name]["version"]:
+                raise ValueError("Controlled converter version mismatch")
+            if sha in deviating and not all(
+                exceptions[sha].get(k) for k in ("reason", "approved_by")
+            ):
+                raise ValueError("Unapproved exception")
+    body = dict(
+        version="conversion/2",
+        reference=reference,
+        converters=converters,
+        reference_hash=digest(reference),
+        inventory=inventory,
+        selection=[list(k) for k in sorted(ref)],
+        strata=dict(strata),
+        decision=decision,
+        scores=scores,
+        complete=complete,
+    )
+    return dict(body, report_hash=digest(body))
+
+
+def verify_report(report, documents):
+    from codal_rag.storage.json_io import digest
+
+    if report["reference"]["synthetic"] or report["decision"]["status"] != "approved":
+        raise ValueError(
+            "Official study requires approved non-synthetic conversion evidence"
+        )
+    expected = conversion_report(
+        report["reference"], report["converters"], documents, report["decision"]
+    )
+    if digest(expected) != digest(report):
+        raise ValueError("Conversion report, original or controlled Markdown changed")
+    return report["report_hash"]

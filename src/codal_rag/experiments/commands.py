@@ -52,6 +52,8 @@ def configure(commands):
     cancel = commands.add_parser("cancel")
     cancel.add_argument("--runs", type=Path, required=True)
     audit = commands.add_parser("conversion-audit")
+    audit.add_argument("--dataset", type=Path)
+    audit.add_argument("--decision", type=Path)
     for option in ("reference", "predicted", "output"):
         audit.add_argument("--" + option, type=Path, required=True)
 
@@ -66,6 +68,19 @@ def run(args, app):
 
         if args.output.exists():
             raise FileExistsError(args.output)
+        if args.dataset or args.decision:
+            if not args.dataset or not args.decision:
+                raise ValueError("Paired audit needs both dataset and decision")
+            from codal_rag.documents.audit import conversion_report
+            from codal_rag.storage.json_io import save_once
+
+            result = conversion_report(
+                load_json(args.reference),
+                load_json(args.predicted),
+                load_json(args.dataset)["documents"],
+                load_json(args.decision),
+            )
+            return save_once(result, args.output)
         return save_json(
             audit(load_json(args.reference), load_json(args.predicted)), args.output
         )

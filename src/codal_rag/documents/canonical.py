@@ -36,6 +36,12 @@ def rows(text):
 
 
 def build(meta, pages):
+    pages = list(pages)
+    numbers = [n for n, _ in pages if n is not None]
+    if len(set(numbers)) != len(numbers) or any(
+        type(n) is not int or n < 1 for n in numbers
+    ):
+        raise ValueError("Invalid converter page numbering")
     blocks = []
     stack = []
     for page, markdown in pages:
@@ -99,6 +105,7 @@ def build(meta, pages):
         raise ValueError("No searchable report content")
     return dict(
         metadata=meta,
+        page_numbers=[n for n, _ in pages],
         blocks=blocks,
         markdown="\n\n".join(md for _, md in pages),
         schema_version=1,
