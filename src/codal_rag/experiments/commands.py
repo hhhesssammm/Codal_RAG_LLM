@@ -46,6 +46,7 @@ def configure(commands):
         choices=["deterministic", "human", "llm", "hybrid"],
         default="deterministic",
     )
+    parser.add_argument("--partial", action="store_true")
     parser.add_argument("--judgments", type=Path)
     parser.add_argument("--review-key", type=Path)
     cancel = commands.add_parser("cancel")
@@ -125,6 +126,7 @@ def run(args, app):
                 data,
                 args.runs,
                 mode=args.basis,
+                partial=args.partial,
                 judgments=decisions,
                 judge=judge,
             ),

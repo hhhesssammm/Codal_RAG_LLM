@@ -18,14 +18,33 @@ from codal_rag.storage.json_io import digest, load_json, save_json
 def aggregate(rows):
     keys = sorted({k for r in rows for k in r["metrics"]})
 
+    def eligible(k):
+        if k in {
+            "claim_precision",
+            "claim_recall",
+            "claim_f1",
+            "grounded_precision",
+            "grounded_recall",
+            "grounded_claim_f1",
+            "recall@5",
+            "recall@10",
+            "false_abstention_rate",
+        }:
+            return [r for r in rows if r.get("answerable", True)]
+        if k in {"correct_abstention_rate", "false_answer_rate"}:
+            return [r for r in rows if not r.get("answerable", False)]
+        return rows
+
     def values(k):
-        return [r for r in rows if r["metrics"].get(k) is not None]
+        return [r for r in eligible(k) if r["metrics"].get(k) is not None]
 
     return {
         k: dict(
             mean=mean(r["metrics"][k] for r in values(k)),
             n=len(values(k)),
-            missing=len(rows) - len(values(k)),
+            missing=len(eligible(k)) - len(values(k)),
+            zeros=sum(r["metrics"][k] == 0 for r in values(k)),
+            ineligible=len(rows) - len(eligible(k)),
             companies=len({r["company_id"] for r in values(k)}),
         )
         for k in keys
@@ -40,7 +59,14 @@ def group(rows, key):
 
 
 def evaluate(
-    data, root, *, mode="deterministic", judgments=None, judge=None, resamples=10000
+    data,
+    root,
+    *,
+    mode="deterministic",
+    judgments=None,
+    judge=None,
+    resamples=10000,
+    partial=False,
 ):
     validate(data)
     root = Path(root)
@@ -48,8 +74,22 @@ def evaluate(
     spec = run["spec"]
     if spec["dataset_hash"] != data["dataset_hash"]:
         raise ValueError("Dataset mismatch")
-    if run["state"] != "complete" or len(run["tasks"]) != run["total"]:
-        raise ValueError("Run incomplete")
+    from codal_rag.experiments.freeze import EVALUATION
+
+    if spec["evaluation_version"] not in ("3.1", EVALUATION):
+        raise ValueError("Unknown evaluation version")
+    legacy = spec["evaluation_version"] == "3.1"
+    if spec.get("official") and (
+        mode != spec["basis"]
+        or not spec.get("freeze_hash")
+        or not spec.get("registration")
+    ):
+        raise ValueError("Evaluation differs from registered protocol")
+    incomplete = run["state"] != "complete" or len(run["tasks"]) != run["total"]
+    if incomplete and not partial:
+        raise ValueError(
+            "Run incomplete. Request a partial audit to inspect missing observations"
+        )
     if data["mode"] == "proposal" and resamples != 10000:
         raise ValueError("Proposal requires 10,000 resamples")
     if mode in ("llm", "hybrid") and not judge and not judgments:
@@ -69,22 +109,51 @@ def evaluate(
         for m in spec["methods"]
         for i in range(spec["settings"]["repeats"])
     }
-    if len(expected) != run["total"] or expected != {
-        (t["qid"], t["method"], t["repeat"]) for t in run["tasks"].values()
-    }:
+    planned = {
+        f"{i}-{m}-{qid}": dict(qid=qid, method=m, repeat=i)
+        for qid, m, i in sorted(expected)
+    }
+    if (
+        len(expected) != run["total"]
+        or set(run["tasks"]) - planned.keys()
+        or any(
+            any(item[k] != v for k, v in planned[key].items())
+            for key, item in run["tasks"].items()
+        )
+    ):
         raise ValueError("Task manifest differs from registered comparisons")
     raw = []
     adjudications = {}
     grouped = defaultdict(list)
-    for key, task in run["tasks"].items():
+    for key, task in planned.items():
         q = questions[task["qid"]]
-        record = read_record(root, task)
+        observed = key in run["tasks"]
+        record = (
+            read_record(root, run["tasks"][key]) if observed else {"skipped": "not_run"}
+        )
         mode_used = mode
         judgment = (judgments or {}).get(key)
         if mode == "hybrid":
             mode_used = "human" if judgment else "llm"
         if record.get("skipped"):
-            metrics, decisions = {}, []
+            metrics, decisions = (
+                dict.fromkeys(
+                    [
+                        "grounded_claim_f1",
+                        "claim_precision",
+                        "claim_recall",
+                        "claim_f1",
+                        "grounded_precision",
+                        "grounded_recall",
+                        "system_failure_rate",
+                        "correct_abstention_rate",
+                        "false_answer_rate",
+                    ]
+                ),
+                [],
+            )
+            if not spec["diagnostic"]:
+                metrics["recall@5"] = None
         else:
             if mode_used == "llm" and judge and record["response"]["claims"]:
                 judgment = review(
@@ -94,11 +163,18 @@ def evaluate(
                     revision=spec["settings"].get("judge_revision"),
                     docs=docs,
                 )
-            metrics, decisions = score(q, record, docs, mode_used, judgment)
+            metrics, decisions = score(
+                q, record, docs, mode_used, judgment, legacy=legacy
+            )
+            if not spec["diagnostic"]:
+                metrics.setdefault("recall@5", None)
         if judgment:
             adjudications[key] = judgment
         row = dict(
             task=key,
+            repeat=task["repeat"],
+            observed=observed,
+            stop=record.get("stop"),
             id=task["qid"],
             method=task["method"],
             type=q["task_type"],
@@ -120,6 +196,7 @@ def evaluate(
         by_method[m].append(
             dict(
                 id=qid,
+                answerable=records[0]["answerable"],
                 company_id=records[0]["company_id"],
                 type=records[0]["type"],
                 industry=records[0]["industry"],
@@ -144,7 +221,8 @@ def evaluate(
                     left=a,
                     right=b,
                     primary=(a, b) == ("B2", "P2"),
-                    missing=len(by_method[a]) - stats["n_questions"],
+                    missing=sum(r["answerable"] for r in by_method[a])
+                    - stats["n_questions"],
                     **stats,
                 )
             )
@@ -157,6 +235,13 @@ def evaluate(
     }
     return dict(
         run_id=run["run_id"],
+        run_state=run["state"],
+        partial=incomplete,
+        missing_observations=sorted(planned.keys() - run["tasks"].keys()),
+        official=bool(spec.get("official") and not incomplete),
+        freeze_hash=spec.get("freeze_hash"),
+        registration=spec.get("registration"),
+        split=spec["split"],
         settings=spec["settings"],
         preparation=run["preparation"],
         evaluation_version=spec["evaluation_version"],
@@ -206,13 +291,18 @@ def export(report, root):
         "industry",
         "type",
         "error",
+        "observed",
+        "repeat",
+        "skipped",
+        "stop",
+        "answerable",
     ]
     names = fields + sorted({k for r in report["rows"] for k in r["metrics"]})
     buf = io.StringIO(newline="")
     writer = csv.DictWriter(buf, fieldnames=names)
     writer.writeheader()
     for r in report["rows"]:
-        row = {**{k: r[k] for k in fields}, **r["metrics"]}
+        row = {**{k: r.get(k) for k in fields}, **r["metrics"]}
         writer.writerow(
             {
                 k: (

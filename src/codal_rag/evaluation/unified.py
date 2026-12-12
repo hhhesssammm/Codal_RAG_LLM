@@ -94,7 +94,7 @@ def numeric(g, p, q, cited=()):
     )
 
 
-def score(q, record, docs, mode="deterministic", judgment=None):
+def score(q, record, docs, mode="deterministic", judgment=None, *, legacy=False):
     if mode not in ("deterministic", "human", "llm", "hybrid"):
         raise ValueError("Unknown basis")
     response = record["response"]
@@ -119,8 +119,28 @@ def score(q, record, docs, mode="deterministic", judgment=None):
         numerical_accuracy=None,
         unsupported_claim_rate=None,
     )
+    if not legacy:
+        metrics["false_answer_rate"] = None
+        if not q["answerability"]:
+            metrics["correct_abstention_rate"] = float(
+                not failed
+                and not pred
+                and response["status"] == "insufficient_evidence"
+                and record.get("stop") != "context_budget"
+            )
+            metrics["false_answer_rate"] = float(bool(pred) and not failed)
+        elif failed and not pred:
+            metrics.update(
+                claim_precision=0.0,
+                claim_recall=0.0,
+                claim_f1=0.0,
+                grounded_precision=0.0,
+                grounded_recall=0.0,
+                grounded_claim_f1=0.0,
+            )
     if failed and (
-        not record.get("ranking") or record.get("method") in ("oracle", "llm_only")
+        (not record.get("ranking") and (legacy or "retrieval" not in record))
+        or record.get("method") in ("oracle", "llm_only")
     ):
         return metrics, []
     if record.get("method") not in ("oracle", "llm_only"):

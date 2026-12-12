@@ -209,9 +209,9 @@ def test_b5_cache_io_error_stays_a_system_failure(tmp_path, smoke_config, monkey
     checks = list(checkpoint_diagnostics(root, report))
     failed = [c for c in checks if c["f1"] != 1 or c["failure"]]
     assert [c["task"] for c in failed] == ["0-B5-q", "1-B5-q"]
-    assert report["overall"]["B5"]["grounded_claim_f1"]["mean"] is None
+    assert report["overall"]["B5"]["grounded_claim_f1"]["mean"] == 0
     for c in failed:
-        assert c["f1"] is None and c["failure"] == 1
+        assert c["f1"] == 0 and c["failure"] == 1
         assert c["status"] == "system_failure"
         assert c["stop"] == "preparation_or_diagnostic_failure"
         assert c["error"] == "FileNotFoundError" and c["errno"] == 2
@@ -284,7 +284,8 @@ def test_independent_repeat_failure(tmp_path, smoke_config):
         counter=Estimate(),
     )
     report = evaluate(data, root)
-    assert report["overall"]["B1"]["grounded_claim_f1"]["missing"] == 1
+    outcome = report["overall"]["B1"]["grounded_claim_f1"]
+    assert outcome["missing"] == 0 and outcome["zeros"] == outcome["n"] == 1
     assert report["overall"]["B1"]["system_failure_rate"]["mean"] == 1
 
 
