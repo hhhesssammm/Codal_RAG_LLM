@@ -8,6 +8,12 @@ from codal_rag.storage.json_io import load_json
 def configure(commands):
     from codal_rag.experiments.manager import DIAGNOSTICS
 
+    for action in ("freeze", "verify-freeze"):
+        parser = commands.add_parser(action)
+        for option in ("dataset", "settings", "study") + (
+            ("audit", "selection", "decision") if action == "freeze" else ()
+        ):
+            parser.add_argument("--" + option, type=Path, required=True)
     select = commands.add_parser("compare-encoders")
     for option in ("dataset", "settings", "revisions", "output"):
         select.add_argument("--" + option, type=Path, required=True)
@@ -28,6 +34,8 @@ def configure(commands):
             "--split", choices=["development", "test"], default="development"
         )
         parser.add_argument("--allow-test", action="store_true")
+        parser.add_argument("--study", type=Path)
+        parser.add_argument("--rerun-reason")
         parser.add_argument("--resume", action="store_true")
         parser.add_argument("--runs", type=Path, required=True)
     parser = commands.add_parser("score", help="Evaluate immutable v3 results")
@@ -64,6 +72,21 @@ def run(args, app):
         (args.runs / "CANCEL").touch()
         return "Cancellation requested"
     data = load_json(args.dataset)
+    if args.command in ("freeze", "verify-freeze"):
+        from codal_rag.experiments.freeze import freeze, verify_freeze
+
+        cfg = Settings(**load_json(args.settings))
+        if args.command == "verify-freeze":
+            return verify_freeze(args.study, data, app, cfg)["hash"]
+        return freeze(
+            args.study,
+            data,
+            app,
+            cfg,
+            audit=args.audit,
+            selection=args.selection,
+            decision=args.decision,
+        )
     if args.command == "compare-encoders":
         from codal_rag.experiments.development import compare_encoders
         from codal_rag.storage.json_io import save_json
@@ -116,5 +139,7 @@ def run(args, app):
         split=args.split,
         resume=args.resume,
         allow_test=args.allow_test,
+        study=args.study,
+        rerun_reason=args.rerun_reason,
         diagnostic=args.command == "diagnostic",
     )

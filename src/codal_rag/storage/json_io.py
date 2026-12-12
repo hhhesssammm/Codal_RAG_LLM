@@ -35,3 +35,17 @@ def save_json(data: Any, path: str | Path) -> Path:
 def digest(value: Any) -> str:
     text = json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def save_once(data: Any, path: str | Path) -> Path:
+    """Publish a complete file exclusively, including under concurrent writers."""
+    from uuid import uuid4
+
+    path = Path(path)
+    tmp = path.with_name(uuid4().hex + ".tmp")
+    try:
+        save_json(data, tmp)
+        os.link(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return path

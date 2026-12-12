@@ -88,6 +88,27 @@ class Calls:
         )
 
 
+def verification_prompt():
+    from codal_rag.verification.semantic import JUDGE_PROMPT
+
+    return JUDGE_PROMPT + "\nClassify each gap using category from " + ", ".join(GAPS)
+
+
+def verifier_identity(cfg):
+    from codal_rag.storage.json_io import digest
+
+    if cfg.verifier and not cfg.verifier_revision.strip():
+        raise ValueError("Separate verifier requires a revision")
+    model = cfg.verifier or cfg.generator
+    revision = cfg.verifier_revision if cfg.verifier else cfg.generator_revision
+    return dict(
+        model=model,
+        revision=revision,
+        shared=(model, revision) == (cfg.generator, cfg.generator_revision),
+        prompt_hash=digest(verification_prompt()),
+    )
+
+
 class Reviewer:
     def __init__(self, calls, client):
         self.calls, self.client = calls, client
@@ -95,9 +116,7 @@ class Reviewer:
     def generate_json(self, system_prompt, user_prompt):
         return self.calls.invoke(
             self.client,
-            system_prompt
-            + "\nClassify each gap using category from "
-            + ", ".join(GAPS),
+            verification_prompt(),
             user_prompt,
             "verification",
         )

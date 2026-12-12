@@ -258,6 +258,7 @@ def laboratory(cfg):
                 runs / uuid4().hex,
                 split=split,
                 allow_test=allowed,
+                study=base / "study",
                 diagnostic=diagnostic,
             )
             st.success("اجرا ثبت شد · " + path.name)
@@ -300,6 +301,7 @@ def laboratory(cfg):
                     path,
                     split=spec["split"],
                     allow_test=True,
+                    study=base / "study",
                     resume=True,
                     diagnostic=spec["diagnostic"],
                 )

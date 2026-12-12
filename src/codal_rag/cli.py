@@ -92,7 +92,7 @@ def main(argv=None) -> int:
         if getattr(args, 'scope', None):
             from codal_rag.retrieval.scope import RetrievalScope
             scope = RetrievalScope(**load_json(args.scope))
-        if args.command in ('thesis','diagnostic','score','cancel','conversion-audit','compare-encoders','review-packet'):
+        if args.command in ('thesis','diagnostic','score','cancel','conversion-audit','compare-encoders','review-packet','freeze','verify-freeze'):
             from codal_rag.experiments.commands import run
             print(run(args,cfg))
         elif args.command == 'config':

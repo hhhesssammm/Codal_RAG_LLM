@@ -5,6 +5,7 @@ from codal_rag.benchmark.schema import validate
 from codal_rag.evaluation.unified import retrieval, mean
 from codal_rag.experiments.registry import REGISTRY, PROFILES
 from codal_rag.retrieval.thesis import Corpus
+from codal_rag.pipelines.research import package_fingerprint
 
 
 def compare_encoders(data, settings, revisions, cache):
@@ -44,6 +45,8 @@ def compare_encoders(data, settings, revisions, cache):
         del corpus
     best = max(m["mean_recall_at_5"] for m in models.values())
     return dict(
+        version="selection/1",
+        code=package_fingerprint(),
         models=models,
         eligible=[k for k, m in models.items() if m["mean_recall_at_5"] == best],
         split="development",

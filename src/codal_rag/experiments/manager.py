@@ -12,17 +12,15 @@ import subprocess
 from uuid import uuid4
 
 from codal_rag.benchmark.schema import public, validate
-from codal_rag.experiments.registry import REGISTRY
-from codal_rag.extraction.atomic import SYSTEM
+from codal_rag.experiments.registry import REGISTRY, PRIMARY
+from codal_rag.experiments.freeze import EVALUATION, verify_freeze, register, prompts
 from codal_rag.extraction.tokens import ModelCounter, Estimate
-from codal_rag.indexing.metadata import PROMPT, MetadataCache
+from codal_rag.indexing.metadata import MetadataCache
 from codal_rag.llm.client import LLMClient
 from codal_rag.pipelines.research import package_fingerprint
 from codal_rag.pipelines.trial import trial, empty
 from codal_rag.retrieval.thesis import Corpus
 from codal_rag.storage.json_io import save_json, load_json, digest
-from codal_rag.verification.semantic import JUDGE_PROMPT
-from codal_rag.evaluation.judging import PROMPT as EVAL_PROMPT
 
 LOG = logging.getLogger(__name__)
 DIAGNOSTICS = ("oracle", "llm_only")
@@ -113,6 +111,8 @@ def execute(
     counter=None,
     reranker=None,
     cancel=None,
+    study=None,
+    rerun_reason=None,
 ):
     validate(data)
     if split not in ("development", "test") or split == "test" and not allow_test:
@@ -148,6 +148,18 @@ def execute(
             raise ValueError("Pin separate tokenizer")
         if any(x is not None for x in (generator, verifier, counter, reranker)):
             raise ValueError("No injected services in proposal runs")
+    frozen = None
+    official = False
+    if data["mode"] == "proposal" and split == "test":
+        frozen = verify_freeze(study, data, app, cfg)
+        if not diagnostic and set(methods).intersection(PRIMARY):
+            if set(methods) != set(PRIMARY):
+                raise ValueError(
+                    "Official test requires exactly the nine primary methods"
+                )
+            official = True
+    if rerun_reason and not official:
+        raise ValueError("Rerun reasons belong to official registrations")
     selected = [q for q in data["questions"] if q["split"] == split]
     if not selected:
         raise ValueError("No questions in selected split")
@@ -157,7 +169,10 @@ def execute(
         embedding=cfg.profile(),
         split=split,
         methods=list(methods),
-        schema_version=3,
+        schema_version=4,
+        official=official,
+        freeze_hash=frozen["hash"] if frozen else None,
+        basis=frozen["protocol"]["decision"]["basis"] if official else None,
         dataset_hash=data["dataset_hash"],
         corpus_hash=data["corpus_hash"],
         split_corpus_hash=digest(documents),
@@ -166,19 +181,18 @@ def execute(
         mode=data["mode"],
         diagnostic=diagnostic,
         synthetic=data["synthetic"],
-        evaluation_version="3.1",
+        evaluation_version=EVALUATION,
         code=package_fingerprint(),
         provider_hash=digest(app.llm.base_url),
         injected=generator is not None,
-        prompts=dict(
-            generator=digest(SYSTEM),
-            verification=digest(JUDGE_PROMPT),
-            metadata=digest(PROMPT),
-            judge=digest(EVAL_PROMPT),
-        ),
+        prompts=prompts(),
         registry={k: REGISTRY[k].manifest(cfg) for k in methods if k in REGISTRY},
     )
     root = Path(root)
+    if official:
+        spec["registration"] = register(
+            study, frozen, root, resume=resume, reason=rerun_reason
+        )
     manifest = root / "run.json"
     if resume:
         run = load_json(manifest)
