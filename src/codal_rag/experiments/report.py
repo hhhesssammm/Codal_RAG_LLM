@@ -87,7 +87,13 @@ def evaluate(
             metrics, decisions = {}, []
         else:
             if mode_used == "llm" and judge and record["response"]["claims"]:
-                judgment = review(q, record, judge)
+                judgment = review(
+                    q,
+                    record,
+                    judge,
+                    revision=spec["settings"].get("judge_revision"),
+                    docs=docs,
+                )
             metrics, decisions = score(q, record, docs, mode_used, judgment)
         if judgment:
             adjudications[key] = judgment

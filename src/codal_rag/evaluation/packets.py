@@ -7,7 +7,7 @@ from uuid import uuid4
 from codal_rag.benchmark.schema import validate
 from codal_rag.evaluation.judging import blind
 from codal_rag.experiments.manager import read_record
-from codal_rag.storage.json_io import load_json, save_json
+from codal_rag.storage.json_io import load_json, save_json, digest
 
 
 def packets(data, root, output):
@@ -20,6 +20,7 @@ def packets(data, root, output):
     ):
         raise ValueError("Wrong or incomplete run")
     questions = {q["question_id"]: q for q in data["questions"]}
+    docs = {d["metadata"]["document_id"]: d for d in data["documents"]}
     private = {}
     items = []
     for task, info in run["tasks"].items():
@@ -32,7 +33,7 @@ def packets(data, root, output):
         entries = {}
         for c in record["response"]["claims"]:
             entries[c["claim_id"]] = dict(
-                input=blind(q, record["response"], record["context"], c),
+                input=blind(q, record["response"], record["context"], c, docs),
                 decision=dict(
                     gold_claim_id=None,
                     semantic_correct=None,
@@ -43,7 +44,10 @@ def packets(data, root, output):
                     reason="",
                 ),
             )
-        items.append(dict(assignment=uid, reviewer_id="", claims=entries))
+        private[uid].update(
+            version=2, inputs=digest({k: v["input"] for k, v in entries.items()})
+        )
+        items.append(dict(version=2, assignment=uid, reviewer_id="", claims=entries))
     SystemRandom().shuffle(items)
     output.mkdir(parents=True, exist_ok=False)
     save_json(private, output / "private-key.json")
@@ -56,6 +60,13 @@ def reconcile(key, items):
     decisions = {}
     for item in items:
         entry = key[item["assignment"]]
+        if (
+            entry.get("version") != 2
+            or item.get("version") != 2
+            or entry["inputs"]
+            != digest({k: v["input"] for k, v in item["claims"].items()})
+        ):
+            raise ValueError("Unverified or obsolete review packet")
         if not item["reviewer_id"].strip():
             raise ValueError("Reviewer ID required")
         decisions[entry["task"]] = dict(
