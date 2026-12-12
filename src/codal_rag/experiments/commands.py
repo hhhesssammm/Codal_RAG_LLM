@@ -35,6 +35,7 @@ def configure(commands):
         )
         parser.add_argument("--allow-test", action="store_true")
         parser.add_argument("--study", type=Path)
+        parser.add_argument("--user-scopes", type=Path)
         parser.add_argument("--rerun-reason")
         parser.add_argument("--resume", action="store_true")
         parser.add_argument("--runs", type=Path, required=True)
@@ -157,6 +158,7 @@ def run(args, app):
         resume=args.resume,
         allow_test=args.allow_test,
         study=args.study,
+        user_scopes=load_json(args.user_scopes) if args.user_scopes else None,
         rerun_reason=args.rerun_reason,
         diagnostic=args.command == "diagnostic",
     )

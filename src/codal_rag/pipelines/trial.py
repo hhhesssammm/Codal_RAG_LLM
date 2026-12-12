@@ -6,7 +6,7 @@ from codal_rag.egar.runtime import QuestionBudget, BudgetExceeded
 from codal_rag.egar.adaptive import verify, merge, prioritize, key, GAPS
 from codal_rag.extraction.context import pack
 from codal_rag.extraction.atomic import SYSTEM, parse
-from codal_rag.retrieval.scope import canonical
+from codal_rag.retrieval.scope import canonical, egar_scope
 
 
 class Calls:
@@ -26,6 +26,8 @@ class Calls:
         if len(self.rows) >= cfg.max_calls:
             raise BudgetExceeded("call_limit")
         count = self.counter.chat(system, user)
+        if count > cfg.input_tokens:
+            raise BudgetExceeded("input_token_limit")
         if cfg.cost_cap is not None:
             projected = (
                 count * cfg.input_price + cfg.output_tokens * cfg.output_price
@@ -49,7 +51,7 @@ class Calls:
             row.update(input_tokens=usage["prompt_tokens"], basis="provider")
         row["output_tokens"] = usage.get("completion_tokens")
         if self.priced:
-            self.cost += (
+            row["estimated_cost"] = (
                 row["input_tokens"] * cfg.input_price
                 + (
                     row["output_tokens"]
@@ -58,6 +60,7 @@ class Calls:
                 )
                 * cfg.output_price
             ) / 1e6
+            self.cost += row["estimated_cost"]
         if cfg.cost_cap is not None and self.cost > cfg.cost_cap:
             raise BudgetExceeded("cost_limit")
         return result
@@ -70,7 +73,16 @@ class Calls:
                 else None
             )
 
+        reviews = [r for r in self.rows if r["stage"] == "verification"]
         return dict(
+            verification_calls=len(reviews),
+            verification_cost=sum(r["estimated_cost"] for r in reviews)
+            if all(
+                r.get("estimated_cost") is not None
+                and r.get("output_tokens") is not None
+                for r in reviews
+            )
+            else None,
             latency_seconds=monotonic() - self.budget.started,
             llm_calls=len(self.rows),
             input_tokens=total("input_tokens"),
@@ -104,7 +116,8 @@ def verifier_identity(cfg):
     return dict(
         model=model,
         revision=revision,
-        shared=(model, revision) == (cfg.generator, cfg.generator_revision),
+        mode="shared" if model == cfg.generator else "separate_model",
+        shared=model == cfg.generator,
         prompt_hash=digest(verification_prompt()),
     )
 
@@ -126,6 +139,66 @@ def empty(status):
     return dict(status=status, answer="", claims=[])
 
 
+class SearchGuard:
+    """Hold one set of document IDs, one index and one settings revision per E trial."""
+
+    def __init__(self, corpus, method, scope):
+        self.scope = scope
+        self.method = method
+        self.corpus = corpus
+        self.catalog = {
+            d["metadata"]["document_id"]: d["metadata"] for d in corpus.documents
+        }
+        self.config = corpus.settings
+        self.index = None
+        self.stamp = None
+        self.blocks = {
+            b["block_id"]: d["metadata"]["document_id"]
+            for d in corpus.documents
+            for b in d["blocks"]
+        }
+
+    def check(self, hits):
+        from codal_rag.storage.json_io import digest
+
+        if self.config != self.corpus.settings:
+            raise ValueError("Retrieval settings drift")
+        if hasattr(self.corpus, "indexes"):
+            m = self.method
+            key = (m.boundary, m.metadata, m.heading)
+            index = self.corpus.indexes[key]
+            stats = self.corpus.preparation["/".join(map(str, key))]
+            stamp = digest(
+                [m.manifest(self.config), stats["representation_hash"], stats["count"]]
+            )
+            if self.index is not None and (
+                index is not self.index or stamp != self.stamp
+            ):
+                raise ValueError("Index drift")
+            self.index, self.stamp = index, stamp
+        for hit in hits:
+            c = hit["chunk"]
+            if not self.scope.matches(c):
+                raise ValueError("Out-of-scope hit")
+            meta = self.catalog[c["document_id"]]
+            for field in (
+                "document_version",
+                "company",
+                "financial_period",
+                "year",
+                "symbol",
+            ):
+                expected = meta["financial_year" if field == "year" else field]
+                if field in c and canonical(c[field]) != canonical(expected):
+                    raise ValueError("Conflicting hit identity or period")
+            if any(
+                self.blocks.get(s["block_id"]) != c["document_id"]
+                or s.get("document_id", c["document_id"]) != c["document_id"]
+                for s in c["source_spans"]
+            ):
+                raise ValueError("Conflicting hit source")
+
+
 def trial(question, method, corpus, generator, verifier, counter, *, user_scope=None):
     cfg = corpus.settings
     calls = Calls(cfg, counter)
@@ -140,11 +213,46 @@ def trial(question, method, corpus, generator, verifier, counter, *, user_scope=
     )
     answer = empty("system_failure")
     try:
+        guard = None
+        scope = None
+        if method.id in {"E0", "E1", "E2", "E3"}:
+            scope, reason = egar_scope(query, corpus.documents, user_scope)
+            result.update(
+                scope_policy=reason, effective_scope=scope.to_dict() if scope else None
+            )
+            if method.verify:
+                identity = verifier_identity(cfg)
+                if verifier is generator and not identity["shared"]:
+                    raise ValueError("Separate verifier was not provided")
+                if getattr(verifier, "model", identity["model"]) != identity["model"]:
+                    raise ValueError("Verifier differs from plan")
+                if (
+                    getattr(verifier, "revision", identity["revision"])
+                    != identity["revision"]
+                ):
+                    raise ValueError("Verifier revision differs from plan")
+                result["verifier"] = identity
+            if scope is None:
+                result.update(
+                    response=empty("ambiguous_query"),
+                    stop="ambiguous_scope",
+                    candidate_count=0,
+                    operational=calls.metrics(),
+                )
+                return result
+            user_scope = scope.to_dict()
+            guard = SearchGuard(corpus, method, scope)
         ranked, route = calls.budget.run(
             lambda: corpus.search(query, method, user_scope=user_scope)
         )
+        if guard:
+            guard.check(ranked)
+            if len(ranked) > cfg.max_candidates:
+                raise ValueError("Initial candidate budget exceeded")
+            result["index_hash"] = guard.stamp
         result.update(ranking=ranked, retrieval=route)
         pool = ranked[: cfg.top_k]
+        result["initial_query"] = query
         seen = {canonical(query)}
         candidates = len(ranked)
         for turn in range(1 + (cfg.rounds if method.adaptive else 0)):
@@ -155,6 +263,7 @@ def trial(question, method, corpus, generator, verifier, counter, *, user_scope=
                 dropped=dropped,
                 tokens=counts,
                 queries=[],
+                rejected_queries=[],
             )
             trace.append(step)
             result.update(context=hits)
@@ -174,7 +283,12 @@ def trial(question, method, corpus, generator, verifier, counter, *, user_scope=
                 result["stop"] = "standard"
                 break
             answer, review = verify(
-                query, answer, hits, Reviewer(calls, verifier), corpus.documents
+                query,
+                answer,
+                hits,
+                Reviewer(calls, verifier),
+                corpus.documents,
+                scope=scope,
             )
             step["review"] = review
             if (
@@ -191,7 +305,15 @@ def trial(question, method, corpus, generator, verifier, counter, *, user_scope=
             for gap in review["missing_evidence_requirements"]:
                 text = gap["query"]
                 if not canonical(text) or canonical(text) in seen:
+                    step["rejected_queries"].append(
+                        dict(query=text, reason="empty_or_duplicate")
+                    )
                     continue
+                if scope:
+                    allowed, why = egar_scope(text, corpus.documents, locked=scope)
+                    if allowed is None:
+                        step["rejected_queries"].append(dict(query=text, reason=why))
+                        continue
                 limit = min(cfg.top_k, cfg.max_candidates - candidates)
                 if len(seen) - 1 >= cfg.max_queries or limit <= 0:
                     break
@@ -201,6 +323,8 @@ def trial(question, method, corpus, generator, verifier, counter, *, user_scope=
                         text, method, user_scope=user_scope, limit=limit
                     )
                 )
+                if guard:
+                    guard.check(extra)
                 if len(extra) > limit:
                     raise ValueError("Supplementary budget exceeded")
                 candidates += len(extra)
@@ -209,6 +333,7 @@ def trial(question, method, corpus, generator, verifier, counter, *, user_scope=
             merged, duplicates = merge(pool, additions)
             step["dropped"].extend(duplicates)
             new = {key(h) for h in merged} - {key(h) for h in pool}
+            step["new_evidence"] = sorted(new)
             if not new:
                 result["stop"] = "no_new_evidence_or_query_limit"
                 break

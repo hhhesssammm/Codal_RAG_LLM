@@ -1,5 +1,5 @@
 {
-  "version": "v3.1",
+  "version": "v4.0",
   "embedding": "intfloat/multilingual-e5-base",
   "embedding_revision": "",
   "device": "cpu",

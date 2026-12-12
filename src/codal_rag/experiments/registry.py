@@ -39,7 +39,7 @@ PROFILES = {
 
 @dataclass(frozen=True)
 class Settings:
-    version: str = "v3.1"
+    version: str = "v4.0"
     embedding: str = "intfloat/multilingual-e5-base"
     embedding_revision: str = ""
     device: str = "cpu"
@@ -89,6 +89,8 @@ class Settings:
                     raise ValueError("Non-finite or invalid " + key)
             elif type(value) is not type(default):
                 raise ValueError("Invalid type for " + key)
+        if self.verifier and not self.verifier_revision.strip():
+            raise ValueError("Explicit verifier needs a pinned revision")
         if self.embedding not in PROFILES:
             raise ValueError("Unknown embedding profile")
         if (

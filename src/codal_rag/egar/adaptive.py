@@ -72,7 +72,7 @@ def merge(pool, additions):
     return merged, dropped
 
 
-def verify(question, result, hits, judge, documents):
+def verify(question, result, hits, judge, documents, *, scope=None):
     extraction = {level: [] for level in LEVELS}
     extraction["insufficient_evidence"] = result["status"] != "answerable"
     for c in result["claims"]:
@@ -107,7 +107,7 @@ def verify(question, result, hits, judge, documents):
             source_units=units, source_block_ids=[u["source_unit_id"] for u in units]
         )
     review = EvidenceSufficiencyAnalyzer(judge).analyze(
-        question, extraction, items, sources=sources
+        question, extraction, items, sources=sources, scope=scope
     )
     approved = []
     for a in review.claims:

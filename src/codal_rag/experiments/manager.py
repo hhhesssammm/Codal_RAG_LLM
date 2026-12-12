@@ -18,7 +18,7 @@ from codal_rag.extraction.tokens import ModelCounter, Estimate
 from codal_rag.indexing.metadata import MetadataCache
 from codal_rag.llm.client import LLMClient
 from codal_rag.pipelines.research import package_fingerprint
-from codal_rag.pipelines.trial import trial, empty
+from codal_rag.pipelines.trial import trial, empty, verifier_identity
 from codal_rag.retrieval.thesis import Corpus
 from codal_rag.storage.json_io import save_json, load_json, digest
 
@@ -111,6 +111,7 @@ def execute(
     counter=None,
     reranker=None,
     cancel=None,
+    user_scopes=None,
     study=None,
     rerun_reason=None,
 ):
@@ -163,6 +164,13 @@ def execute(
     selected = [q for q in data["questions"] if q["split"] == split]
     if not selected:
         raise ValueError("No questions in selected split")
+    if user_scopes is not None:
+        if (
+            not isinstance(user_scopes, dict)
+            or set(user_scopes) - {q["question_id"] for q in selected}
+            or not set(methods) <= {"E0", "E1", "E2", "E3"}
+        ):
+            raise ValueError("User scopes are separate inputs for E experiments only")
     documents = [d for d in data["documents"] if d["metadata"]["split"] == split]
     spec = dict(
         settings=asdict(cfg),
@@ -171,6 +179,10 @@ def execute(
         methods=list(methods),
         schema_version=4,
         official=official,
+        user_scopes=user_scopes,
+        effective_verifier=verifier_identity(cfg)
+        if not diagnostic and any(REGISTRY[k].verify for k in methods)
+        else None,
         freeze_hash=frozen["hash"] if frozen else None,
         basis=frozen["protocol"]["decision"]["basis"] if official else None,
         dataset_hash=data["dataset_hash"],
@@ -298,6 +310,7 @@ def execute(
                                     generator,
                                     verifier,
                                     counter,
+                                    user_scope=(user_scopes or {}).get(qid),
                                 )
                         except CheckpointMismatch:
                             raise

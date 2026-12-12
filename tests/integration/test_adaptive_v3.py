@@ -22,8 +22,8 @@ class Index:
                     text=b["text"],
                     document_id="d",
                     year="1403",
-                    company="fixture",
-                    financial_period="fixture",
+                    company=META["company"],
+                    financial_period=META["financial_period"],
                     heading_path=[],
                     source_spans=[
                         dict(block_id=b["block_id"], start=0, end=len(b["text"]))

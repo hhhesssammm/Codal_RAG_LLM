@@ -303,6 +303,7 @@ def laboratory(cfg):
                     allow_test=True,
                     study=base / "study",
                     resume=True,
+                    user_scopes=spec.get("user_scopes"),
                     diagnostic=spec["diagnostic"],
                 )
                 st.rerun()

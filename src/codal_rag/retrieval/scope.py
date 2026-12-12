@@ -85,3 +85,48 @@ def resolve_scope(question: str, catalog: list[dict], supplied: RetrievalScope |
     if not scope.periods and any(len(periods) > 1 for periods in by_year.values()):
         return None, "Multiple reporting periods match; specify periods or document IDs"
     return scope, reason
+
+
+def egar_scope(question, documents, supplied=None, *, locked=None):
+    """E arms only. Resolve public metadata once, then prevent widening."""
+    from codal_rag.retrieval.routing import analyze
+    catalog=[d["metadata"] for d in documents]
+    if not catalog or len({d["split"] for d in catalog})!=1:
+        raise ValueError("Expected one authorized split")
+    requested=supplied if isinstance(supplied,RetrievalScope) else RetrievalScope(**(supplied or {}))
+    choices=[d for d in catalog if requested.matches(dict(d,year=d["financial_year"]))]
+    if not choices or set(requested.document_ids)-{m["document_id"] for m in choices}:
+        return None,"unavailable_scope"
+    parsed=analyze(question,catalog)
+    if parsed["relative"] and len(parsed["years"])!=2:
+        return None,"unresolved_relative_period"
+    owners=set()
+    for name in parsed["names"]:
+        ids={d["company_id"] for d in catalog if name in {canonical(x) for x in
+               (d["company"],d["symbol"],*d.get("aliases",[]))}}
+        if len(ids)!=1:
+            return None,"ambiguous_identity"
+        owners.update(ids)
+    if len(owners)>1 and not any(t in canonical(question) for t in ("مقایسه","در برابر","مقایسه‌ای","compare"," vs ")):
+        return None,"identity_conflict"
+    years=set(parsed["years"])
+    periods=set(parsed["periods"])
+    if locked:
+        choices=[d for d in choices if d["document_id"] in locked.document_ids]
+    selected=[d for d in choices if (not owners or d["company_id"] in owners)
+        and (not years or canonical(d["financial_year"]) in years)
+        and (not periods or canonical(d["financial_period"]) in periods)]
+    if not selected or not owners<={d["company_id"] for d in selected} or not years<={canonical(d["financial_year"]) for d in selected} or not periods<={canonical(d["financial_period"]) for d in selected}:
+        return None,"identity_or_period_conflict"
+    if locked:
+        return locked,"supplement_in_locked_scope"
+    if (len({d["company_id"] for d in selected})>1 and not (owners or requested.document_ids or requested.companies or requested.symbols)):
+        return None,"ambiguous_company"
+    if (len({(d["financial_year"],d["financial_period"]) for d in selected})>1
+        and not (years or periods or requested.document_ids or requested.years or requested.periods)):
+        return None,"ambiguous_period"
+    if not (periods or requested.periods or requested.document_ids):
+        for d in selected:
+            if len({x["financial_period"] for x in selected if x["financial_year"]==d["financial_year"] and x["company_id"]==d["company_id"]})>1:
+                return None,"ambiguous_period"
+    return RetrievalScope(document_ids=tuple(sorted(d["document_id"] for d in selected))),"public_literal_intersection_v1"
