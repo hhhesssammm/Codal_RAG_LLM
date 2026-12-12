@@ -1,0 +1,140 @@
+from copy import deepcopy
+from dataclasses import replace
+import json
+import pytest
+from codal_rag.experiments.registry import PRIMARY, Settings
+from codal_rag.experiments.manager import execute
+from codal_rag.experiments.report import evaluate, export
+from codal_rag.extraction.tokens import Estimate
+from codal_rag.benchmark.schema import snapshot
+from codal_rag.evaluation.unified import score
+from codal_rag.evaluation.judging import alpha
+from codal_rag.storage.json_io import load_json, save_json, digest
+from codal_rag.cli import main
+from tests.unit.test_studio import sample
+from tests.unit.test_methods import Stub
+from tests.integration.test_adaptive_v3 import atom
+
+
+class Fixture(Stub):
+    def generate_json(self, system, user):
+        if "topics" in system:
+            return super().generate_json()
+        assert "PRIVATE_GOLD" not in user and "secret_tag" not in user
+        items = json.loads(user)["evidence"]
+        keys = [i["id"] for i in items if "متن نمونه" in i["text"]]
+        if not keys:
+            return dict(claims=[], status="insufficient_evidence", answer="")
+        c = dict(atom("a"), claim_text="متن نمونه", evidence_ids=keys[:1])
+        return dict(claims=[c], status="answerable", answer=c["claim_text"])
+
+
+def test_checkpoint_and_frozen_controls(tmp_path, smoke_config):
+    doc, q = sample()
+    q["reference_answer"] = "PRIVATE_GOLD"
+    data = snapshot([doc], [q], "1", "1")
+    cfg = Settings(smoke=True, repeats=2)
+    root = tmp_path / "run"
+
+    def run(dataset=data, **options):
+        return execute(
+            dataset,
+            smoke_config,
+            cfg,
+            PRIMARY,
+            root,
+            generator=Fixture(),
+            reranker=Fixture(),
+            counter=Estimate(),
+            **options,
+        )
+
+    with pytest.raises(ValueError):
+        run(split="test")
+    run(cancel=lambda: len(list(root.glob("raw/*.json"))) == 1)
+    first = next(root.glob("raw/*.json"))
+    original = first.read_bytes()
+    with pytest.raises(ValueError, match="mismatch"):
+        run(snapshot([doc], [q], "2", "1"), resume=True)
+    run(resume=True)
+    assert first.read_bytes() == original and len(list(root.glob("raw/*.json"))) == 18
+    with pytest.raises(FileExistsError):
+        run()
+    report = evaluate(data, root, resamples=10)
+    assert report["status"] == "synthetic"
+    assert all(
+        v["grounded_claim_f1"]["mean"] == 1 for v in report["overall"].values()
+    ), report["rows"][0]
+    assert len(report["paired"]) == 24
+    assert (export(report, root) / "results.csv").is_file()
+    file = save_json(data, tmp_path / "data.json")
+    assert main(["score", "--runs", str(root), "--dataset", str(file)]) == 0
+    assert main(["validate-benchmark", "--dataset", str(file)]) == 0
+    save_json({}, first)
+    with pytest.raises(ValueError, match="digest"):
+        evaluate(data, root)
+
+
+def test_oracle_and_judgment(tmp_path, smoke_config):
+    doc, q = sample()
+    data = snapshot([doc], [q], "1", "1")
+    root = tmp_path / "diagnostic"
+    opts = dict(generator=Fixture(), counter=Estimate())
+    with pytest.raises(ValueError):
+        execute(data, smoke_config, Settings(smoke=True), ["oracle"], root, **opts)
+    execute(
+        data,
+        smoke_config,
+        Settings(smoke=True),
+        ["oracle", "llm_only"],
+        root,
+        diagnostic=True,
+        **opts,
+    )
+    oracle = load_json(next(root.glob("raw/*oracle*")))
+    assert oracle["diagnostic"] and "retrieval" not in oracle
+    assert "recall@5" not in evaluate(data, root)["overall"]["oracle"]
+    decision = dict(
+        semantic_correct=True,
+        citation_correct=True,
+        evidence_support=False,
+        complementary=True,
+        reason="fixture",
+        gold_claim_id="c",
+    )
+    judgment = dict(
+        artifact_hash=digest(oracle), claims=dict(a=decision), reviewer_id="reader"
+    )
+    metrics, _ = score(q, oracle, {"d": doc}, "human", judgment)
+    assert metrics["grounded_claim_f1"] == 0 and metrics["claim_f1"] == 1
+    duplicate = deepcopy(oracle)
+    duplicate["response"]["claims"].append(
+        dict(oracle["response"]["claims"][0], claim_id="duplicate")
+    )
+    metrics, _ = score(q, duplicate, {"d": doc})
+    assert metrics["grounded_claim_f1"] == pytest.approx(2 / 3)
+    assert alpha([dict(a=0, b=0), dict(a=1, b=1)])["alpha"] == 1
+    assert alpha([dict(a=1)])["alpha"] is None
+
+
+def test_independent_repeat_failure(tmp_path, smoke_config):
+    doc, q = sample()
+    data = snapshot([doc], [q], "1", "1")
+    cfg = replace(Settings(smoke=True), retries=1)
+
+    class Failing:
+        def generate_json(self, *args):
+            raise TimeoutError("do not expose")
+
+    root = execute(
+        data,
+        smoke_config,
+        cfg,
+        ["B1"],
+        tmp_path / "fails",
+        generator=Failing(),
+        counter=Estimate(),
+    )
+    report = evaluate(data, root)
+    assert report["overall"]["B1"]["grounded_claim_f1"]["missing"] == 1
+    assert report["overall"]["B1"]["system_failure_rate"]["mean"] == 1

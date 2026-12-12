@@ -73,6 +73,8 @@ def parser() -> argparse.ArgumentParser:
     research.add_argument('--output', required=True, type=Path)
     demo = commands.add_parser('egar-demo', help='Reproducible synthetic FAISS/hybrid run with mocked semantic services')
     demo.add_argument('--output', required=True, type=Path)
+    from codal_rag.experiments.commands import configure
+    configure(commands)
     return result
 
 
@@ -90,7 +92,10 @@ def main(argv=None) -> int:
         if getattr(args, 'scope', None):
             from codal_rag.retrieval.scope import RetrievalScope
             scope = RetrievalScope(**load_json(args.scope))
-        if args.command == 'config':
+        if args.command in ('thesis','diagnostic','score','cancel','conversion-audit'):
+            from codal_rag.experiments.commands import run
+            print(run(args,cfg))
+        elif args.command == 'config':
             print(json.dumps(cfg.public_dict(), ensure_ascii=False, indent=2))
         elif args.command == 'normalize':
             from codal_rag.pipelines.normalize import normalize_documents
@@ -149,7 +154,14 @@ def main(argv=None) -> int:
             print(create_benchmark_template(args.output))
         elif args.command == 'validate-benchmark':
             from codal_rag.evaluation.benchmark import load_benchmark
-            data = load_benchmark(args.dataset, require_full=args.full_protocol)
+            data = load_json(args.dataset)
+            if data.get("schema_version")==3:
+                from codal_rag.benchmark.schema import validate
+                validate(data)
+                if args.full_protocol and data["mode"]!="proposal":
+                    raise ValueError("Expected proposal dataset")
+            else:
+                data = load_benchmark(args.dataset, require_full=args.full_protocol)
             print(json.dumps({'valid': True, 'questions': len(data['questions']), 'documents': len(data['documents'])}))
         elif args.command == 'experiment':
             from codal_rag.pipelines.research import run_experiments

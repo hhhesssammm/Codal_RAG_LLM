@@ -1,0 +1,292 @@
+"""CodalBench v3 independent, claim-level and position-only metrics."""
+
+from itertools import product
+from math import prod
+from codal_rag.evaluation.spans import covers, intervals, complete
+from codal_rag.benchmark.schema import LEVELS
+from codal_rag.financial.calculation import number
+from codal_rag.retrieval.scope import canonical
+from codal_rag.storage.json_io import digest
+
+
+def alternatives(q):
+    explicit = q.get("gold_evidence_sets", []) + q.get("alternative_evidence_sets", [])
+    if explicit:
+        return explicit
+    groups = [g["evidence_sets"] for g in q["gold_claims"]]
+    if not groups:
+        return []
+    if prod(map(len, groups)) > 10000:
+        raise ValueError(
+            "List sufficient question-level sets explicitly for large products"
+        )
+    return [
+        list({s["evidence_id"]: s for group in path for s in group}.values())
+        for path in product(*groups)
+    ]
+
+
+def mean(values):
+    defined = [float(x) for x in values if x is not None]
+    return sum(defined) / len(defined) if defined else None
+
+
+def retrieval(q, record, docs):
+    groups = alternatives(q)
+    if not groups:
+        return {}
+    hits = record["ranking"]
+    context = record["context"]
+    flat = [s for group in groups for s in group]
+
+    def recall(pool):
+        return max(sum(covers(g, pool) for g in group) / len(group) for group in groups)
+
+    valid = {(s["document_id"], s["document_version"]) for s in flat}
+    periods = {docs[d]["metadata"]["financial_period"] for d, _ in valid}
+    correct = [
+        (h["chunk"]["document_id"], h["chunk"]["document_version"]) in valid
+        for h in hits
+    ]
+    period = [h["chunk"]["financial_period"] in periods for h in hits]
+    relevant = [any(any(intervals(g, [h])) for g in flat) for h in hits]
+    return {
+        "recall@5": recall(hits[:5]),
+        "recall@10": recall(hits[:10]),
+        "precision@5": sum(relevant[:5]) / 5,
+        "precision@10": sum(relevant[:10]) / 10,
+        "mrr": next((1 / i for i, r in enumerate(relevant, 1) if r), 0.0),
+        "complete@5": float(complete(groups, hits[:5])),
+        "complete@10": float(complete(groups, hits[:10])),
+        "final_context_coverage": recall(context),
+        "final_complete": float(complete(groups, context)),
+        "document_accuracy": mean(correct),
+        "period_accuracy": mean(period),
+        "incorrect_document_rate": mean([not x for x in correct]),
+        "incorrect_period_rate": mean([not x for x in period]),
+    }
+
+
+def numeric(g, p, q):
+    reference = g.get("numerical_ground_truth")
+    if reference is None and len(q["gold_claims"]) == 1:
+        reference = q.get("numerical_ground_truth")
+    if reference is None:
+        return None
+    calc = p.get("calculation")
+    if not calc or not p.get("calculation_check"):
+        return False
+    unit = g.get("expected_units", q.get("expected_units"))
+    period = g.get("expected_financial_period", q.get("expected_financial_period"))
+    operation = g.get("expected_calculation", q.get("expected_calculation"))
+    return (
+        abs(number(str(reference)) - number(str(calc["result"]))) <= number("0.01")
+        and canonical(unit) == canonical(calc["result_unit"])
+        and canonical(period) == canonical(calc["operands"][0]["period"])
+        and (not operation or operation == calc["operation"])
+    )
+
+
+def score(q, record, docs, mode="deterministic", judgment=None):
+    if mode not in ("deterministic", "human", "llm", "hybrid"):
+        raise ValueError("Unknown basis")
+    response = record["response"]
+    pred = response["claims"]
+    gold = {g["claim_id"]: g for g in q["gold_claims"]}
+    ctx = {h["chunk"]["chunk_id"]: h for h in record["context"]}
+    failed = response["status"] == "system_failure"
+    metrics = {
+        k: v
+        for k, v in record.get("operational", {}).items()
+        if v is None or type(v) in (float, int)
+    }
+    for k in ("retrieval_seconds", "reranking_seconds", "rerank_pairs"):
+        metrics[k] = record.get("retrieval", {}).get(k)
+    metrics.update(
+        system_failure_rate=float(failed),
+        correct_abstention_rate=None,
+        false_abstention_rate=None,
+        contradiction_detection=None,
+        claim_f1=None,
+        grounded_claim_f1=None,
+        numerical_accuracy=None,
+        unsupported_claim_rate=None,
+    )
+    if failed:
+        return metrics, []
+    if record.get("method") not in ("oracle", "llm_only"):
+        metrics.update(retrieval(q, record, docs))
+    if q["answerability"]:
+        metrics["false_abstention_rate"] = float(
+            not pred and record.get("stop") != "context_budget"
+        )
+    elif record.get("stop") != "context_budget":
+        metrics["correct_abstention_rate"] = float(
+            not pred and response["status"] == "insufficient_evidence"
+        )
+    if "contradictory" in q:
+        metrics["contradiction_detection"] = float(
+            (response["status"] == "contradictory_evidence") == q["contradictory"]
+        )
+    if mode != "deterministic" and pred:
+        if judgment is None:
+            return metrics, []
+        if judgment["artifact_hash"] != digest(record) or set(judgment["claims"]) != {
+            p["claim_id"] for p in pred
+        }:
+            raise ValueError("Mismatched or incomplete adjudication")
+        if mode == "human" and (
+            not judgment.get("reviewer_id") or judgment.get("judge")
+        ):
+            raise ValueError("Human reviewer required")
+        if mode in ("llm", "hybrid") and not judgment.get("judge"):
+            raise ValueError("Judge identity required")
+    rows = []
+    for p in pred:
+        ids = p["evidence_ids"]
+        cited = [ctx[i] for i in ids if i in ctx]
+        valid = bool(ids) and len(cited) == len(ids)
+        if mode == "deterministic":
+            gid = next(
+                (
+                    k
+                    for k, g in gold.items()
+                    if canonical(p["claim_text"])
+                    in {
+                        canonical(t)
+                        for t in [g["claim_text"]]
+                        + g.get("acceptable_answer_variants", [])
+                    }
+                ),
+                None,
+            )
+            j = dict(
+                semantic_correct=gid is not None,
+                evidence_support=True,
+                citation_correct=True,
+                complementary=True,
+                reason="exact registered form / canonical position proxy",
+            )
+        else:
+            j = judgment["claims"][p["claim_id"]]
+            gid = j.get("gold_claim_id")
+            if any(
+                type(j.get(k)) is not bool
+                for k in (
+                    "semantic_correct",
+                    "evidence_support",
+                    "citation_correct",
+                    "complementary",
+                )
+            ) or not j.get("reason"):
+                raise ValueError("Incomplete independent decision")
+            if j["semantic_correct"] and gid not in gold:
+                raise ValueError("Unknown gold claim")
+        g = gold.get(gid)
+        sets = g["evidence_sets"] if g else []
+        aligned = valid and complete(sets, cited)
+        citations = bool(
+            valid
+            and j["citation_correct"]
+            and all(
+                any(any(intervals(s, [h])) for group in sets for s in group)
+                for h in cited
+            )
+        )
+        comp = (
+            bool(j["complementary"] and aligned)
+            if g and g["inference_level"] == "latent"
+            else None
+        )
+        num = numeric(g, p, q) if g else None
+        if mode != "deterministic" and j.get("numerical_correct") is False:
+            num = False
+        semantic = bool(g and j["semantic_correct"])
+        support = bool(
+            aligned
+            and j["evidence_support"]
+            and comp is not False
+            and not p.get("issues")
+        )
+        rows.append(
+            dict(
+                prediction_id=p["claim_id"],
+                gold_claim_id=gid,
+                semantic_correct=semantic,
+                evidence_support=support,
+                citation_correct=citations,
+                citation_complete=aligned,
+                inference_level_correct=(p["inference_level"] == g["inference_level"])
+                if semantic
+                else None,
+                numerical_correct=num,
+                complementary=comp,
+                conceptual_label_correct=set(p["conceptual_labels"])
+                == set(g["conceptual_labels"])
+                if g
+                else False,
+                grounded=semantic and support and citations and num is not False,
+                reason=j["reason"],
+                matched=False,
+            )
+        )
+    used = set()
+    # Prefer supported matches before reserving an ID for an unsupported duplicate.
+    for row in sorted(rows, key=lambda r: not r["grounded"]):
+        gid = row["gold_claim_id"]
+        if row["semantic_correct"] and gid not in used:
+            row["matched"] = True
+            used.add(gid)
+        else:
+            row["grounded"] = False
+    tp = sum(r["grounded"] for r in rows)
+    n, m = len(pred), len(gold)
+    metrics.update(
+        citation_correctness=mean(r["citation_correct"] for r in rows),
+        citation_completeness=mean(r["citation_complete"] for r in rows),
+        semantic_correctness=mean(r["semantic_correct"] for r in rows),
+        unsupported_claim_rate=mean(not r["evidence_support"] for r in rows),
+        inference_level_accuracy=mean(
+            r["inference_level_correct"] for r in rows if r["matched"]
+        ),
+        complementary_validity=mean(r["complementary"] for r in rows if r["matched"]),
+        numerical_accuracy=mean(r["numerical_correct"] for r in rows if r["matched"]),
+        numerical_error_rate=mean(
+            not r["numerical_correct"]
+            for r in rows
+            if r["matched"] and r["numerical_correct"] is not None
+        ),
+    )
+    if m:
+        metrics.update(
+            claim_precision=len(used) / max(n, 1),
+            claim_recall=len(used) / m,
+            claim_f1=2 * len(used) / (n + m),
+            grounded_precision=tp / max(n, 1),
+            grounded_recall=tp / m,
+            grounded_claim_f1=2 * tp / (n + m),
+        )
+        a = sum(len(p["conceptual_labels"]) for p in pred)
+        b = sum(len(g["conceptual_labels"]) for g in gold.values())
+        t = sum(
+            len(
+                set(p["conceptual_labels"])
+                & set(gold[r["gold_claim_id"]]["conceptual_labels"])
+            )
+            for p, r in zip(pred, rows)
+            if r["matched"]
+        )
+        metrics.update(
+            label_precision=t / a if a else None,
+            label_recall=t / b if b else None,
+            label_f1=2 * t / (a + b) if a + b else None,
+        )
+        for level in LEVELS:
+            expected = {k for k, g in gold.items() if g["inference_level"] == level}
+            metrics[level + "_grounded_recall"] = (
+                sum(r["grounded"] and r["gold_claim_id"] in expected for r in rows)
+                / len(expected)
+                if expected
+                else None
+            )
+    return metrics, rows
