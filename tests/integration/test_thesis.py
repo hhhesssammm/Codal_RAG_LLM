@@ -138,3 +138,48 @@ def test_independent_repeat_failure(tmp_path, smoke_config):
     report = evaluate(data, root)
     assert report["overall"]["B1"]["grounded_claim_f1"]["missing"] == 1
     assert report["overall"]["B1"]["system_failure_rate"]["mean"] == 1
+
+
+def test_blinded_human_packets_and_incomplete_assignments(tmp_path, smoke_config):
+    from codal_rag.evaluation.packets import packets, reconcile
+
+    doc, q = sample()
+    data = snapshot([doc], [q], "1", "1")
+    root = execute(
+        data,
+        smoke_config,
+        Settings(smoke=True),
+        ["P2"],
+        tmp_path / "run",
+        generator=Fixture(),
+        counter=Estimate(),
+    )
+    file = packets(data, root, tmp_path / "packet")
+    assert '"method"' not in file.read_text(encoding="utf-8")
+    items = load_json(file)
+    key = load_json(file.with_name("private-key.json"))
+    with pytest.raises(ValueError):
+        reconcile(key, items)
+    items[0]["reviewer_id"] = "synthetic"
+    items[0]["claims"]["a"]["decision"].update(
+        gold_claim_id="c",
+        semantic_correct=True,
+        evidence_support=True,
+        citation_correct=True,
+        complementary=True,
+        reason="fixture",
+    )
+    adjudications = reconcile(key, items)
+    report = evaluate(data, root, mode="human", judgments=adjudications)
+    assert report["overall"]["P2"]["grounded_claim_f1"]["mean"] == 1
+
+
+def test_preparation_budget_and_typed_settings():
+    for kw in (
+        dict(top_k=True),
+        dict(input_price=float("nan")),
+        dict(smoke="false"),
+        dict(max_candidates=1),
+    ):
+        with pytest.raises(ValueError):
+            Settings(**kw)

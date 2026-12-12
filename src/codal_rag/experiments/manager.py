@@ -28,6 +28,10 @@ LOG = logging.getLogger(__name__)
 DIAGNOSTICS = ("oracle", "llm_only")
 
 
+class CheckpointMismatch(ValueError):
+    pass
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -81,7 +85,10 @@ def token_counter(cfg):
 
 
 def read_record(root, task):
-    record = load_json(root / task["path"])
+    path = (root / task["path"]).resolve()
+    if not path.is_relative_to((root / "raw").resolve()):
+        raise ValueError("Invalid checkpoint path")
+    record = load_json(path)
     if digest(record) != task["sha"] or (record["question_id"], record["method"]) != (
         task["qid"],
         task["method"],
@@ -116,6 +123,10 @@ def execute(
         or set(methods) - set(DIAGNOSTICS if diagnostic else REGISTRY)
     ):
         raise ValueError("Unknown, duplicate or unisolated experiment methods")
+    if not data["synthetic"] and any(
+        x is not None for x in (generator, verifier, counter, reranker)
+    ):
+        raise ValueError("Injected services require explicit synthetic labeling")
     if cfg.smoke and (not data["synthetic"] or generator is None):
         raise ValueError("Smoke requires synthetic data and injected service")
     if data["mode"] == "proposal":
@@ -129,6 +140,8 @@ def execute(
             )
         if any(m in ("B3", "B4") for m in methods) and not cfg.reranker_revision:
             raise ValueError("Pin reranker revision")
+        if cfg.judge and not cfg.judge_revision:
+            raise ValueError("Pin evaluation judge revision")
         if cfg.verifier and not cfg.verifier_revision:
             raise ValueError("Pin verifier revision")
         if cfg.tokenizer and not cfg.tokenizer_revision:
@@ -171,6 +184,9 @@ def execute(
         run = load_json(manifest)
         if run["spec"] != spec:
             raise ValueError("Dataset, code, provider or settings mismatch")
+        versions = environment()
+        if any(versions[key] != run["runtime"][key] for key in ("python", "packages")):
+            raise ValueError("Dependency mismatch on resume")
         if run["state"] == "complete":
             raise ValueError("Run already complete")
         for task in run["tasks"].values():
@@ -209,6 +225,7 @@ def execute(
                 reranker=reranker,
             )
         )
+        previously_prepared = run["preparation"].copy()
         for rep in range(cfg.repeats):
             tasks = [(q, m) for q in selected for m in methods]
             random.Random(cfg.seed + rep).shuffle(tasks)
@@ -247,7 +264,18 @@ def execute(
                             else:
                                 method = REGISTRY[name]
                                 corpus.prepare(method)
-                                run["preparation"] = corpus.preparation
+                                for index_key, stats in corpus.preparation.items():
+                                    prior = previously_prepared.get(index_key)
+                                    if (
+                                        prior
+                                        and prior["representation_hash"]
+                                        != stats["representation_hash"]
+                                    ):
+                                        raise CheckpointMismatch(
+                                            "Rebuilt index differs from checkpoint"
+                                        )
+                                    if not prior:
+                                        run["preparation"][index_key] = stats
                                 record = trial(
                                     public(q),
                                     method,
@@ -256,6 +284,8 @@ def execute(
                                     verifier,
                                     counter,
                                 )
+                        except CheckpointMismatch:
+                            raise
                         except Exception as exc:
                             record = dict(
                                 question_id=qid,

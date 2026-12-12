@@ -1,6 +1,7 @@
 from collections import defaultdict
 import re
 from codal_rag.documents.canonical import resolve
+from codal_rag.financial.taxonomy import TAXONOMY, VERSION
 from codal_rag.evaluation.benchmark import validate_full_protocol
 from codal_rag.retrieval.scope import canonical
 from codal_rag.storage.json_io import digest
@@ -117,7 +118,12 @@ def validate_question(q, docs):
         ):
             raise ValueError("Invalid or duplicate gold claim")
         ids.add(c["claim_id"])
-        if not isinstance(c["conceptual_labels"], list) or not c["evidence_sets"]:
+        if (
+            not isinstance(c["conceptual_labels"], list)
+            or len(set(c["conceptual_labels"])) != len(c["conceptual_labels"])
+            or set(c["conceptual_labels"]) - TAXONOMY.keys()
+            or not c["evidence_sets"]
+        ):
             raise ValueError("Missing labels or supporting sets")
         for group in c["evidence_sets"]:
             if not group or len({s["evidence_id"] for s in group}) != len(group):
@@ -186,7 +192,13 @@ def validate(data):
         validate_question(q, docs)
         if q["synthetic"] != data["synthetic"]:
             raise ValueError("Mixed synthetic and real samples")
+    if data.get("taxonomy_version") != VERSION or data.get("taxonomy_hash") != digest(
+        TAXONOMY
+    ):
+        raise ValueError("Taxonomy version mismatch")
     if data["mode"] == "proposal":
+        if len({d["metadata"]["source_hash"] for d in docs.values()}) != len(docs):
+            raise ValueError("Repeated original in proposal corpus")
         if data["synthetic"] or any(
             q["annotation_status"] != "frozen" for q in questions
         ):
@@ -224,6 +236,8 @@ def validate(data):
 def snapshot(documents, questions, version, corpus_version, mode="custom"):
     data = dict(
         schema_version=3,
+        taxonomy_version=VERSION,
+        taxonomy_hash=digest(TAXONOMY),
         dataset_version=version,
         corpus_version=corpus_version,
         documents=documents,

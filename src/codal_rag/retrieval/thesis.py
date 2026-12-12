@@ -103,11 +103,14 @@ class Corpus:
             raise ValueError("No searchable blocks")
         records = []
         calls = 0
+        usage = []
         for c in source:
             text, called = represent(
                 c, m, self.settings, self.offsets, self.client, self.cache
             )
             calls += int(called)
+            if called:
+                usage.append(getattr(self.client, "last_usage", None) or {})
             records.append(dict(c, embedding_text=text))
         embed = perf_counter()
         vectors = self.model.encode_passages([r["embedding_text"] for r in records])
@@ -115,7 +118,25 @@ class Corpus:
         store = FaissVectorStore(self.model.dimension)
         store.add(vectors, records)
         self.indexes[key] = (store, BM25(store.metadata))
+        tokens = {
+            k: sum(u[k] for u in usage)
+            if all(type(u.get(k)) is int for u in usage)
+            else None
+            for k in ("prompt_tokens", "completion_tokens")
+        }
+        cost = None
+        if None not in (
+            *tokens.values(),
+            self.settings.input_price,
+            self.settings.output_price,
+        ):
+            cost = (
+                tokens["prompt_tokens"] * self.settings.input_price
+                + tokens["completion_tokens"] * self.settings.output_price
+            ) / 1e6
         self.preparation["/".join(map(str, key))] = dict(
+            metadata_usage=tokens,
+            metadata_cost=cost,
             indexing_seconds=perf_counter() - start,
             embedding_seconds=elapsed,
             metadata_calls=calls,

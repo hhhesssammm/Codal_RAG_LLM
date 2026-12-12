@@ -62,6 +62,17 @@ def evaluate(
         raise ValueError("Judge differs from plan")
     docs = {d["metadata"]["document_id"]: d for d in data["documents"]}
     questions = {q["question_id"]: q for q in data["questions"]}
+    expected = {
+        (q["question_id"], m, i)
+        for q in questions.values()
+        if q["split"] == spec["split"]
+        for m in spec["methods"]
+        for i in range(spec["settings"]["repeats"])
+    }
+    if len(expected) != run["total"] or expected != {
+        (t["qid"], t["method"], t["repeat"]) for t in run["tasks"].values()
+    }:
+        raise ValueError("Task manifest differs from registered comparisons")
     raw = []
     adjudications = {}
     grouped = defaultdict(list)
@@ -140,6 +151,8 @@ def evaluate(
     }
     return dict(
         run_id=run["run_id"],
+        settings=spec["settings"],
+        preparation=run["preparation"],
         evaluation_version=spec["evaluation_version"],
         created=now(),
         dataset_hash=spec["dataset_hash"],

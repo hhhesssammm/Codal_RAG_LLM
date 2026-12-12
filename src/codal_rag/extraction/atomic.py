@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from codal_rag.financial.taxonomy import TAXONOMY
 from codal_rag.financial.calculation import (
     validate_calculation,
+    number,
+    numeric_tokens,
     unsupported_causality,
     unqualified_distress,
 )
@@ -112,12 +114,22 @@ def parse(raw, hits, *, closed_book=False):
                     {k: SimpleNamespace(**evidence[k]) for k in refs},
                     strict=True,
                 )
-            except (ValueError, TypeError, KeyError):
+                if number(str(c["calculation"]["result"])) not in numeric_tokens(
+                    c["claim_text"]
+                ):
+                    raise ValueError("Computed number absent from claim")
+            except (ValueError, TypeError, KeyError, AttributeError):
+                calc = None
                 issues.append("invalid_calculation")
         out.append(
             dict(
                 c,
                 source_locations=locations,
+                source_evidence_ids=list(
+                    dict.fromkeys(
+                        s["evidence_id"] for s in locations if "evidence_id" in s
+                    )
+                ),
                 validation_status="needs_review" if issues else "structural_only",
                 evidence_sufficiency="unassessed",
                 issues=issues,

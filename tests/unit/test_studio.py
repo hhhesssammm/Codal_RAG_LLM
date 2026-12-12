@@ -74,3 +74,25 @@ def test_schema_checks():
         snapshot([doc], [invalid], "1", "1")
     with pytest.raises(ValueError):
         snapshot([doc], [dict(q, company_id="bad")], "1", "1")
+
+
+def test_suggested_gold_always_unreviewed():
+    from codal_rag.benchmark.store import draft
+
+    doc, q = sample()
+
+    class UnsafeReview:
+        model = "fixture"
+
+        def generate_json(self, *args):
+            return dict(q, annotation_status="human_validated", human_review=True)
+
+    row = draft(UnsafeReview(), doc)
+    assert (
+        row["question_origin"] == "llm_draft"
+        and row["annotation_status"] == "draft"
+        and not row.get("human_review")
+    )
+    q["gold_claims"][0]["evidence_sets"][0][0]["text"] = "wrong"
+    with pytest.raises(ValueError, match="Unanchored"):
+        draft(UnsafeReview(), doc)

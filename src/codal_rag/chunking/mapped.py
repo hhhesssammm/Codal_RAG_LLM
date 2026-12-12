@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import re
 from codal_rag.storage.json_io import digest
+from codal_rag.evaluation.spans import evidence_id
 
 
 class Offsets:
@@ -134,6 +135,8 @@ def chunks(doc, boundary, settings, offsets):
     )
     for parts in batches:
         spans = [s for p in parts for s in coordinates(meta, p)]
+        for source in spans:
+            source["evidence_id"] = evidence_id(source)
         paths = list(
             dict.fromkeys(
                 " > ".join(p.block["heading_path"])

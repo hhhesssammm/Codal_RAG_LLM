@@ -78,6 +78,17 @@ class Settings:
     smoke: bool = False
 
     def __post_init__(self):
+        import math
+
+        for key, value in asdict(self).items():
+            default = self.__dataclass_fields__[key].default
+            if default is None or type(default) is float:
+                if value is None and default is None:
+                    continue
+                if type(value) not in (int, float) or not math.isfinite(value):
+                    raise ValueError("Non-finite or invalid " + key)
+            elif type(value) is not type(default):
+                raise ValueError("Invalid type for " + key)
         if self.embedding not in PROFILES:
             raise ValueError("Unknown embedding profile")
         if (
@@ -89,7 +100,7 @@ class Settings:
         if (
             not 0 < self.top_k <= 30
             or self.candidate_k < max(10, self.top_k)
-            or self.max_candidates < self.top_k
+            or self.max_candidates < max(10, self.top_k)
         ):
             raise ValueError("Invalid retrieval budget")
         if (

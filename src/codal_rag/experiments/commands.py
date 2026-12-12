@@ -8,6 +8,12 @@ from codal_rag.storage.json_io import load_json
 def configure(commands):
     from codal_rag.experiments.manager import DIAGNOSTICS
 
+    select = commands.add_parser("compare-encoders")
+    for option in ("dataset", "settings", "revisions", "output"):
+        select.add_argument("--" + option, type=Path, required=True)
+    packet = commands.add_parser("review-packet")
+    for option in ("dataset", "runs", "output"):
+        packet.add_argument("--" + option, type=Path, required=True)
     for name in ("thesis", "diagnostic"):
         parser = commands.add_parser(name, help="Run a frozen CodalBench v3 snapshot")
         parser.add_argument(
@@ -33,6 +39,7 @@ def configure(commands):
         default="deterministic",
     )
     parser.add_argument("--judgments", type=Path)
+    parser.add_argument("--review-key", type=Path)
     cancel = commands.add_parser("cancel")
     cancel.add_argument("--runs", type=Path, required=True)
     audit = commands.add_parser("conversion-audit")
@@ -57,7 +64,33 @@ def run(args, app):
         (args.runs / "CANCEL").touch()
         return "Cancellation requested"
     data = load_json(args.dataset)
+    if args.command == "compare-encoders":
+        from codal_rag.experiments.development import compare_encoders
+        from codal_rag.storage.json_io import save_json
+
+        if args.output.exists():
+            raise FileExistsError(args.output)
+        return save_json(
+            compare_encoders(
+                data,
+                Settings(**load_json(args.settings)),
+                load_json(args.revisions),
+                args.output.parent,
+            ),
+            args.output,
+        )
+    if args.command == "review-packet":
+        from codal_rag.evaluation.packets import packets
+
+        return packets(data, args.runs, args.output)
     if args.command == "score":
+        decisions = load_json(args.judgments) if args.judgments else None
+        if args.review_key:
+            from codal_rag.evaluation.packets import reconcile
+
+            if decisions is None:
+                raise ValueError("Review packet required")
+            decisions = reconcile(load_json(args.review_key), decisions)
         plan = Settings(**load_json(args.runs / "run.json")["spec"]["settings"])
         judge = (
             make_client(app, plan, plan.judge)
@@ -69,7 +102,7 @@ def run(args, app):
                 data,
                 args.runs,
                 mode=args.basis,
-                judgments=load_json(args.judgments) if args.judgments else None,
+                judgments=decisions,
                 judge=judge,
             ),
             args.runs,

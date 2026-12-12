@@ -56,3 +56,59 @@ def test_unsupported_claim_and_wrong_level():
     assert measure(Estimate(), "الف", "ب", "پ", "ت", "ث")["input_basis"].startswith(
         "estimated"
     )
+
+
+def test_v3_alternatives_and_wrong_financial_period():
+    from codal_rag.evaluation.unified import retrieval
+    from tests.unit.test_studio import sample
+    from codal_rag.documents.canonical import span
+    from codal_rag.extraction.atomic import parse
+    from tests.integration.test_adaptive_v3 import atom
+    import pytest
+
+    doc, q = sample()
+    alt = span(doc, doc["blocks"][3], row_id="r2", column_id="c1")
+    q["gold_claims"][0]["evidence_sets"].append([alt])
+    hit = dict(
+        chunk=dict(
+            document_id="d",
+            document_version="1",
+            chunk_id="real",
+            source_spans=[alt],
+            financial_period="other",
+        )
+    )
+    result = retrieval(q, dict(ranking=[hit], context=[]), {"d": doc})
+    assert (
+        result["recall@5"] == 1
+        and result["incorrect_period_rate"] == 1
+        and result["final_context_coverage"] == 0
+    )
+    with pytest.raises(ValueError, match="citation"):
+        parse(dict(answer="x", status="answerable", claims=[atom("fake")]), [hit])
+
+
+def test_actual_chat_template_accounting():
+    from codal_rag.extraction.tokens import ModelCounter
+
+    class Tokenizer:
+        def encode(self, text, add_special_tokens):
+            return text.split()
+
+        def apply_chat_template(self, items, **kwargs):
+            return [1] * 10
+
+    row = measure(
+        ModelCounter(Tokenizer()),
+        "system",
+        "q",
+        "a b",
+        "context",
+        "rendered",
+        {"prompt_tokens": 12, "completion_tokens": 3},
+    )
+    assert (
+        row["rendered_input_tokens"] == 10
+        and row["total_input_tokens"] == 12
+        and row["evidence_tokens"] == 2
+    )

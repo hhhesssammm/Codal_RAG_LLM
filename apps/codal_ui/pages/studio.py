@@ -271,6 +271,22 @@ def editor(db, docs, doc, actor, cfg):
             "منشأ پرسش", row["question_origin"], key=namespace + "origin"
         )
         synthetic = st.checkbox("نمونهٔ مصنوعی", row["synthetic"], key=namespace + "syn")
+    numerical = {}
+    if task == "numerical_reasoning":
+        st.subheader("مرجع عددی")
+        cols = st.columns(2)
+        for i, (field, title) in enumerate(
+            (
+                ("expected_calculation", "عملیات محاسبه"),
+                ("numerical_ground_truth", "مقدار مرجع با علامت"),
+                ("expected_units", "واحد مورد انتظار"),
+                ("expected_financial_period", "دورهٔ مالی مرجع"),
+            )
+        ):
+            value = row.get(field)
+            numerical[field] = cols[i % 2].text_input(
+                title, "" if value is None else str(value), key=namespace + field
+            )
     st.subheader("گزاره‌های مستقل")
     st.caption(
         "هر مجموعهٔ جایگزین باید به‌تنهایی کافی باشد. برای شاهد مکمل، همان شمارهٔ مجموعه را انتخاب کنید."
@@ -324,6 +340,7 @@ def editor(db, docs, doc, actor, cfg):
             reference_answer=answer,
             question_origin=origin,
             synthetic=synthetic,
+            **numerical,
         )
 
     if st.button("افزودن شاهد انتخابی به گزاره", disabled=not label or s is None):
@@ -349,11 +366,16 @@ def editor(db, docs, doc, actor, cfg):
         "برای ویرایش فرمول، مقدار، واحد، دوره، اختلاف‌ها یا حذف شاهد از قرارداد زیر استفاده کنید. فیلدهای فرم بالا بر JSON اولویت دارند."
     )
     body = st.text_area("قرارداد کامل نمونه", height=300, key="studio_json")
+    notes = st.text_area(
+        "یادداشت بازبینی و دلیل رفع اختلاف",
+        row.get("review_notes", ""),
+        key=namespace + "notes",
+    )
     action = st.selectbox("ثبت مرحله", STATES)
     confirm = st.checkbox("به‌عنوان بازبین انسانی، سند و شواهد را شخصاً بررسی کردم.")
     if st.button("ذخیرهٔ نمونه", disabled=not actor):
         value = update(json.loads(body))
-        value.update(annotation_version=q["annotation_version"])
+        value.update(annotation_version=q["annotation_version"], review_notes=notes)
         db.save(value, actor, action=action, docs=docs, human=confirm)
         state.revision_key = state.get("revision_key", 0) + 1
         state.pop("studio_identity", None)
