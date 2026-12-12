@@ -1,5 +1,9 @@
 # Verification record
 
+## Protocol 4.0 final checks
+
+A follow-up regression after the documentation commit reproduced a tokenizer revision override mismatch. The same test now checks the effective model and revision used at load time and rejects a floating override. The strict local suite again passed 262 tests with 3 external tests deselected. Ruff, sdist and wheel passed. See [the branch workflow history](https://github.com/hhhesssammm/Codal_RAG_LLM/actions?query=branch%3Afeat%2Fthesis-protocol-alignment) for the corresponding CI execution.
+
 ## Protocol 4.0 at 5010b54
 
 [CI run 49013990398](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/runs/49013990398) exercised the code before the documentation commit. Each CI job created a clean venv with `requirements/research.lock`, checked isolation, reran the 18 synthetic method/repeat checkpoints, ran the full default suite and built both distributions.

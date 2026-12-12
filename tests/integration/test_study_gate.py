@@ -374,11 +374,19 @@ def test_freeze_registers_contrasts_and_both_encoder_revisions(tmp_path, smoke_c
 
     data = contract_double()
     cfg = Settings(
-        embedding_revision="rev", generator_revision="rev", reranker_revision="rev"
+        embedding_revision="rev",
+        generator_revision="rev",
+        reranker_revision="rev",
+        tokenizer_revision="vocab-rev",
     )
     sources = inputs(tmp_path, data, cfg)
     study = tmp_path / "study"
     path = freeze(study, data, smoke_config, cfg, **sources)
+    assert load_json(path)["protocol"]["tokenizer"] == [cfg.generator, "vocab-rev"]
+    with pytest.raises(ValueError, match="pinned"):
+        verify_freeze(
+            study, data, smoke_config, replace(cfg, tokenizer_revision="main")
+        )
     plan = load_json(path)["protocol"]["evaluation"]
     assert plan["primary"] == ["B2", "P2"]
     assert plan["comparisons"] == [

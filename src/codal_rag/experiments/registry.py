@@ -126,6 +126,13 @@ class Settings:
         if any(v is not None and v < 0 for v in (self.input_price, self.output_price)):
             raise ValueError("Negative price")
 
+    @property
+    def effective_tokenizer(self) -> tuple[str, str]:
+        return (
+            self.tokenizer or self.generator,
+            self.tokenizer_revision or self.generator_revision,
+        )
+
     def profile(self):
         q, p, limit = PROFILES[self.embedding]
         return dict(

@@ -75,10 +75,8 @@ def token_counter(cfg):
         return Estimate()
     from transformers import AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(
-        cfg.tokenizer or cfg.generator,
-        revision=cfg.tokenizer_revision or cfg.generator_revision or None,
-    )
+    model, revision = cfg.effective_tokenizer
+    tokenizer = AutoTokenizer.from_pretrained(model, revision=revision or None)
     return ModelCounter(tokenizer)
 
 

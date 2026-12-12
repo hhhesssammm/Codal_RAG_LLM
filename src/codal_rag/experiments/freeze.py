@@ -148,6 +148,7 @@ def _protocol(data, app, cfg, audit, selection, decision):
         cfg.embedding_revision,
         cfg.reranker,
         cfg.reranker_revision,
+        *cfg.effective_tokenizer,
     ]
     for name in ("tokenizer", "judge", "verifier"):
         if getattr(cfg, name):
@@ -182,10 +183,7 @@ def _protocol(data, app, cfg, audit, selection, decision):
         settings=asdict(cfg),
         settings_hash=digest(asdict(cfg)),
         provider_hash=digest(app.llm.base_url),
-        tokenizer=[
-            cfg.tokenizer or cfg.generator,
-            cfg.tokenizer_revision if cfg.tokenizer else cfg.generator_revision,
-        ],
+        tokenizer=list(cfg.effective_tokenizer),
         verifier=trial.verifier_identity(cfg),
         generation=dict(temperature=0, output=cfg.output_tokens),
         prompts=prompts(),
