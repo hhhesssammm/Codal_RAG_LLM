@@ -27,7 +27,16 @@ def create_benchmark_template(path):
 
 def public_question(q):
     # Do not give generation answerability, type, answers or gold evidence.
-    return {k: q[k] for k in ("id", "question", "scope")}
+    return {"id": q["id"], "question": q["question"],
+            "scope": RetrievalScope(**q.get("user_scope", {})).to_dict()}
+
+
+def allowed_scope(documents, split, user_scope=None):
+    user = RetrievalScope(**(user_scope or {}))
+    allowed = tuple(sorted(d["document_id"] for d in documents if d["split"] == split and user.matches(d)))
+    if not allowed or set(user.document_ids) - set(allowed):
+        raise ValueError("User scope does not resolve inside allowed split")
+    return RetrievalScope(document_ids=allowed)
 
 
 def validate_benchmark(data, *, require_full=False):

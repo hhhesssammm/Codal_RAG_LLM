@@ -1,0 +1,1 @@
+## Phase 1\nReplaced gold scope in legacy runs, isolated BM25 statistics and separated grounded and semantic decisions. Added span and token contracts. 19 selected offline checks passed. Legacy textual annotations still use compatibility matching. The v3 runner will consume the new contracts.

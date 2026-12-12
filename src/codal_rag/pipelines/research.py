@@ -8,13 +8,12 @@ import platform
 import time
 
 from codal_rag.config import validate_config
-from codal_rag.evaluation.benchmark import load_benchmark, public_question
+from codal_rag.evaluation.benchmark import load_benchmark, public_question, allowed_scope
 from codal_rag.evaluation.research_metrics import evidence_metrics, score_question
 from codal_rag.evaluation.statistics import paired_cluster_bootstrap
 from codal_rag.extraction.prompts import SYSTEM_PROMPT, V2_EXTENSION
 from codal_rag.pipelines.extract import extract_retrieval
 from codal_rag.retrieval.engine import DualRetrievalEngine
-from codal_rag.retrieval.scope import RetrievalScope
 from codal_rag.storage.json_io import digest, load_json, save_json
 
 
@@ -56,6 +55,8 @@ def run_experiments(dataset_path, config, *, arms=('A', 'B', 'C', 'D'), split='d
                 'judge_model': getattr(judge_client or llm_client, 'model', config.llm.model),
                 'runtime': {'python': platform.python_version(), 'platform': platform.platform(),
                             'packages': {p: importlib.metadata.version(p) for p in ('numpy', 'faiss-cpu', 'PyYAML', 'codal-rag')}}}
+    if (directory/'run.json').exists():
+        raise FileExistsError("Choose a fresh research output directory")
     save_json(manifest, directory/'run.json')
     modes = sorted({ARMS[a][1] for a in arms})
     resources = {m: (engines or {}).get(m) for m in modes}
@@ -63,17 +64,20 @@ def run_experiments(dataset_path, config, *, arms=('A', 'B', 'C', 'D'), split='d
         resources.setdefault(mode, None)
         if resources[mode] is None:
             resources[mode] = DualRetrievalEngine(config=next(c for c in configs.values() if c.retrieval.mode == mode))
+        if isinstance(resources[mode], DualRetrievalEngine):
+            resources[mode].corpus_ids = set(allowed_scope(benchmark["documents"], split).document_ids)
         if resources[mode].config.retrieval.mode != mode:
             raise ValueError('Injected experiment retriever has incompatible settings')
     manifest['index_config'] = {m: e.index_config for m, e in resources.items()}
     for q in questions:
         root = directory/q['id']
         save_json(public_question(q), root/'question.json')
+        scope = allowed_scope(benchmark["documents"], split, q.get("user_scope"))
         inputs = {}
         for mode, engine in resources.items():
             started = time.monotonic()
             ranking = engine.result_payload(engine.search(q['question'], max(config.top_k, 10),
-                                                         scope=RetrievalScope(**q['scope'])))
+                                                         scope=scope))
             elapsed = time.monotonic()-started
             payload = {**ranking, 'top_k': config.top_k,
                        'baseline': ranking['baseline'][:config.top_k],
@@ -84,7 +88,7 @@ def run_experiments(dataset_path, config, *, arms=('A', 'B', 'C', 'D'), split='d
             method, mode, adaptive = ARMS[arm]
             payload, elapsed = inputs[mode]
             result = extract_retrieval(payload, method, configs[arm], llm_client=llm_client,
-                engine=resources[mode], scope=RetrievalScope(**q['scope']), judge_client=judge_client)
+                engine=resources[mode], scope=scope, judge_client=judge_client)
             result['experiment'] = arm
             result['initial_retrieval_sha256'] = digest(payload)
             result['operational']['initial_retrieval_seconds'] = elapsed

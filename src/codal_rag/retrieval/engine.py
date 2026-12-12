@@ -45,6 +45,7 @@ class DualRetrievalEngine:
                 raise ValueError("Index dimension does not match the embedding model; rebuild")
         self.index_config = {"baseline": baseline, "proposed": proposed}
         self._sparse = {}
+        self.corpus_ids = None
 
     def catalog(self, method: str = "proposed") -> list[dict]:
         return list(self._store(method).metadata.values())
@@ -71,9 +72,11 @@ class DualRetrievalEngine:
         dense = store.search(vector, depth, allowed_ids=allowed) if r.mode != "bm25" else []
         if r.mode == "dense":
             return dense
-        if method not in self._sparse:
-            self._sparse[method] = BM25(store.metadata, r.bm25_k1, r.bm25_b)
-        sparse = self._sparse[method].search(query, depth, allowed)
+        key = (method, tuple(sorted(self.corpus_ids or ())))
+        if key not in self._sparse:
+            corpus = {i:c for i,c in store.metadata.items() if self.corpus_ids is None or c['document_id'] in self.corpus_ids}
+            self._sparse[key] = BM25(corpus, r.bm25_k1, r.bm25_b)
+        sparse = self._sparse[key].search(query, depth, allowed)
         if r.mode == "bm25":
             return sparse[:top_k]
         return reciprocal_rank_fusion({"dense": dense, "bm25": sparse}, top_k, r.rrf_k)
