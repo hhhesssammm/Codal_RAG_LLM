@@ -18,7 +18,7 @@ TEXT = "# الف\n\n## ب\n\nمتن نمونه\n\n| عنوان | عدد |\n| ---
 
 def test_canonical(tmp_path):
     a = Archive(tmp_path)
-    doc = a.register(TEXT.encode(), META, Markdown())
+    doc = a.register(TEXT.encode("utf-8"), META, Markdown())
     t = doc["blocks"][-1]
     s = span(doc, t, row_id="r2", column_id="c1")
     assert s["text"] == "(۲)" and s["page_number"] is None
@@ -26,11 +26,11 @@ def test_canonical(tmp_path):
     assert span(doc, t, row_id="r2", column_id="c1") == s
     with pytest.raises(ValueError):
         resolve(doc, {**s, "start": 1})
-    assert a.original(doc["metadata"]["source_hash"]) == TEXT.encode()
+    assert a.original(doc["metadata"]["source_hash"]) == TEXT.encode("utf-8")
     with pytest.raises(ValueError):
-        a.register(TEXT.encode(), META, Markdown())
+        a.register(TEXT.encode("utf-8"), META, Markdown())
     newer = dict(META, document_version="2", notice_id="new")
-    a.register((TEXT + "\n").encode(), newer, Markdown(), supersedes="1")
+    a.register((TEXT + "\n").encode("utf-8"), newer, Markdown(), supersedes="1")
     assert [d["metadata"]["document_version"] for d in a.current()] == ["2"]
     with pytest.raises(ValueError):
         build(META, [(1, "")])

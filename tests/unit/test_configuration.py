@@ -7,8 +7,8 @@ def test_precedence_and_config_relative_root(tmp_path, monkeypatch):
     directory.mkdir()
     base = directory / 'base.yaml'
     local = directory / 'local.yaml'
-    base.write_text('project_root: ..\ntop_k: 4\nembedding:\n  batch_size: 8\n')
-    local.write_text('top_k: 6\n')
+    base.write_text('project_root: ..\ntop_k: 4\nembedding:\n  batch_size: 8\n', encoding="utf-8")
+    local.write_text('top_k: 6\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path.parent)
     cfg = load_config([base, local], environ={'CODAL_TOP_K': '7'}, overrides={'top_k': 9})
     assert cfg.project_root == tmp_path
@@ -40,7 +40,7 @@ def test_secrets_never_serialized_or_in_repr():
 
 def test_yaml_credentials_rejected_without_exposure(tmp_path):
     path = tmp_path / 'secret.yaml'
-    path.write_text('llm:\n  api_key: do-not-print-this\n')
+    path.write_text('llm:\n  api_key: do-not-print-this\n', encoding="utf-8")
     with pytest.raises(ConfigurationError) as error:
         load_config([path], environ={})
     assert 'do-not-print-this' not in str(error.value)
@@ -49,7 +49,7 @@ def test_yaml_credentials_rejected_without_exposure(tmp_path):
 @pytest.mark.parametrize('text', ['[1, 2]', 'top_k: [', 'llm: 3', 'project_root: 3'])
 def test_invalid_yaml(tmp_path, text):
     path = tmp_path / 'config.yaml'
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     with pytest.raises(ConfigurationError):
         load_config([path], environ={})
 

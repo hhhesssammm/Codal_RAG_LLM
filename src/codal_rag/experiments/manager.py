@@ -42,7 +42,7 @@ def environment():
             ["git", "rev-parse", "HEAD"],
             cwd=Path(__file__).parent,
             stderr=subprocess.DEVNULL,
-            text=True,
+            encoding="utf-8",
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         head = None

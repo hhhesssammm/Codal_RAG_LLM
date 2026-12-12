@@ -2,6 +2,7 @@ import sysconfig
 from pathlib import Path
 import importlib
 import json
+import os
 import pkgutil
 import subprocess
 import sys
@@ -63,11 +64,15 @@ def test_all_modules_import_without_models_or_credentials():
 
 
 def test_installed_cli_outside_checkout(tmp_path):
-    process = subprocess.run([sys.executable,'-m','codal_rag','--help'],cwd=tmp_path,capture_output=True,text=True)
+    options = dict(
+        cwd=tmp_path, capture_output=True, encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+    )
+    process = subprocess.run([sys.executable,'-m','codal_rag','--help'],**options)
     assert process.returncode == 0, process.stderr
     assert 'evaluate' in process.stdout
     executable = Path(sysconfig.get_path("scripts")) / ('codal-rag.exe' if sys.platform == 'win32' else 'codal-rag')
-    process = subprocess.run([str(executable),'--root',str(tmp_path),'config'],cwd=tmp_path,capture_output=True,text=True)
+    process = subprocess.run([str(executable),'--root',str(tmp_path),'config'],**options)
     assert process.returncode == 0, process.stderr
     assert json.loads(process.stdout)['project_root'] == str(tmp_path)
 

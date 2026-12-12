@@ -29,7 +29,7 @@ def test_new_pages(tmp_path, smoke_config, monkeypatch):
 
     click("فضای کار", "studio")
     archive = Archive(root / "archive")
-    archive.register(TEXT.encode(), META, Markdown())
+    archive.register(TEXT.encode("utf-8"), META, Markdown())
     click("فعالیت", "برچسب‌گذاری")
     assert any(x.label == "متن گزاره" for x in app.text_input)
     click("فعالیت", "مدیریت بنچمارک")

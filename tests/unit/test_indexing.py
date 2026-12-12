@@ -140,7 +140,8 @@ def test_same_document_ids_with_changed_contents_are_not_fair(corpus, smoke_conf
     chunk_documents(corpus, smoke_config, tokenizer=tokenizer)
     index_corpus(smoke_config)
     path = corpus / 'alpha' / 'report.md'
-    path.write_text(path.read_text() + '\n\nNew material changes the corpus.\n')
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original + '\n\nNew material changes the corpus.\n', encoding='utf-8')
     baseline = replace(smoke_config, mode='baseline')
     chunk_documents(corpus, baseline, tokenizer=tokenizer)
     index_corpus(baseline)

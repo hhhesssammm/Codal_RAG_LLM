@@ -66,7 +66,7 @@ def test_means_and_template(tmp_path):
     assert safe_mean([None]) is None
     path = create_template(tmp_path/'template.json')
     import json
-    questions = json.loads(path.read_text())
+    questions = json.loads(path.read_text(encoding="utf-8"))
     assert len(questions) == 50
     assert [sum(q['type']==t for q in questions) for t in ('explicit','implicit','latent')] == [20,15,15]
     with pytest.raises(ValueError, match='fill'):

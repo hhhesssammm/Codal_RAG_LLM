@@ -79,7 +79,7 @@ class HashEmbeddingModel:
         vectors = np.zeros((len(texts), self.dimension), dtype=np.float32)
         for row, text in enumerate(texts):
             for token in re.findall(r"\w+", text.lower()):
-                bucket = int.from_bytes(hashlib.sha256(token.encode()).digest()[:8], "big") % self.dimension
+                bucket = int.from_bytes(hashlib.sha256(token.encode("utf-8")).digest()[:8], "big") % self.dimension
                 vectors[row, bucket] += 1
         if self.normalize_embeddings:
             norms = np.linalg.norm(vectors, axis=1, keepdims=True)

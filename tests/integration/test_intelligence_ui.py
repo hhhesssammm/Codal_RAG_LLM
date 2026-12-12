@@ -129,7 +129,7 @@ def test_missing_indexes_do_not_disable_plain_control_or_generate_fake_result(sm
 def test_invalid_config_settings_recovery(tmp_path, monkeypatch):
     secret = "hidden-value-1234"
     path = tmp_path/"bad.yaml"
-    path.write_text("llm:\n  api_key: " + secret)
+    path.write_text("llm:\n  api_key: " + secret, encoding="utf-8")
     monkeypatch.setenv("CODAL_CONFIG", str(path))
     app = AppTest.from_file(str(APP)).run()
     assert app.error and not app.exception
@@ -153,14 +153,14 @@ def test_catalog_scope_unicode_offsets_and_verified_original(indexed, corpus, mo
         scope_for(cat.docs, {"company": "شرکت دیگر"})
     monkeypatch.setenv("CODAL_UI_DOCUMENT_ROOT", str(corpus))
     assert "جدول" in original(indexed, doc, cat.docs[doc], "proposed")
-    (corpus/"alpha"/"report.md").write_text("تغییر")
+    (corpus/"alpha"/"report.md").write_text("تغییر", encoding="utf-8")
     with pytest.raises(UIError):
         original(indexed, doc, cat.docs[doc], "proposed")
     with pytest.raises(UIError):
         original(indexed, doc, {"source_file": "../bad.md"}, "proposed")
     compact = tmp_path/"many.json"
     big = {"document_id": "الف", "text": "الف"*40000}
-    compact.write_text(json.dumps([big, {"document_id": "ب"}], ensure_ascii=False))
+    compact.write_text(json.dumps([big, {"document_id": "ب"}], ensure_ascii=False), encoding="utf-8")
     for row, start, n in records(compact):
         assert json.loads(compact.read_bytes()[start:start+n]) == row
     # A rebuilt index changes the engine stamp. Historical snapshots remain intact.

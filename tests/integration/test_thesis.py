@@ -331,3 +331,28 @@ def test_preparation_budget_and_typed_settings():
     ):
         with pytest.raises(ValueError):
             Settings(**kw)
+
+
+def test_persian_artifacts_round_trip(tmp_path):
+    import csv
+
+    text = "گزارش سال ۱۴۰۳، درآمد و هزینه\u200cها"
+    record = dict(
+        task="0-B1-q",
+        method="B1",
+        id="q",
+        basis="deterministic",
+        annotation_status="draft",
+        company_id="co",
+        industry=text,
+        type="fixture",
+        error=None,
+        metrics={},
+    )
+    report = {"rows": [record]}
+    output = export(report, tmp_path / "پژوهش")
+    assert load_json(output / "report.json") == report
+    assert text.encode("utf-8") in (output / "report.json").read_bytes()
+    with (output / "results.csv").open(encoding="utf-8-sig", newline="") as src:
+        row = next(csv.DictReader(src))
+    assert row["industry"] == text and row["task"] == record["task"]

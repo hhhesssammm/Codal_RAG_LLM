@@ -56,7 +56,7 @@ def test_coordinates_are_copied_only_to_known_structured_blocks(corpus, smoke_co
     from codal_rag.parsing.markdown import parse_markdown
     from codal_rag.normalization.persian import normalize_markdown
     doc = corpus/'alpha'/'report.md'
-    blocks = parse_markdown(normalize_markdown(doc.read_text()))
+    blocks = parse_markdown(normalize_markdown(doc.read_text(encoding="utf-8")))
     locations = {str(b.block_id): {'page': 2, 'row': 3} for b in blocks}
     records = chunk_documents(corpus, smoke_config, tokenizer=tokenizer, metadata_by_id={
         'alpha/report': {'publication_date': '1404/01/01', 'block_locations': locations}})
