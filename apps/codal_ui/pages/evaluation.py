@@ -1,6 +1,5 @@
 from collections import Counter
 
-import pandas as pd
 import streamlit as st
 
 from codal_rag.pipelines.research import ARMS
@@ -89,6 +88,9 @@ def render(cfg, research):
                                      for m, v in values.items()], "evaluation_metrics_page")
         scored = {m: v for m, v in values.items() if type(v) in (int, float)}
         if research_run and scored and grid_available:
+            # Keep evaluation chart dependencies off the initial assistant render.
+            import pandas as pd
+
             st.bar_chart(pd.DataFrame({"method": list(scored), "value": list(scored.values())}).set_index("method"),
                          color="#308873")
     if not visible:
