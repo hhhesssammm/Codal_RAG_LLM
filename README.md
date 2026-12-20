@@ -1,5 +1,11 @@
 # Codal Intelligence
 
+## External financial benchmark data
+
+[Acquisition and data contracts](docs/external-benchmarks.md) · [Separate phase log](docs/external-phase-log.md)
+
+The `external acquire` and `external import` commands prepare pinned FinanceBench and FinLFQA data. Scoring and model runs remain disabled for these tracks.
+
 ## Thesis protocol v4
 
 [راهنمای اجرای پژوهش](docs/codalbench-guide.md) · [گزارش تحویل](docs/research-delivery.md) · [پروتکل ارزیابی](docs/evaluation-protocol.md) · [نتیجهٔ تست‌ها](docs/testing-report.md)
