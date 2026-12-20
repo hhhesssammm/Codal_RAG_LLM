@@ -35,3 +35,6 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E9", "F"]
+
+[tool.setuptools.package-data]
+"codal_rag.benchmark.external" = ["financebench-pdfs.json"]

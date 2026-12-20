@@ -75,6 +75,8 @@ def parser() -> argparse.ArgumentParser:
     demo.add_argument('--output', required=True, type=Path)
     from codal_rag.experiments.commands import configure
     configure(commands)
+    from codal_rag.benchmark.external.commands import configure_external
+    configure_external(commands)
     return result
 
 
@@ -86,6 +88,10 @@ def main(argv=None) -> int:
     if args.egar is not None:
         overrides['egar'] = {'enabled': args.egar}
     try:
+        if args.command == 'external':
+            from codal_rag.benchmark.external.commands import run_external
+            print(json.dumps(run_external(args), ensure_ascii=False, indent=2))
+            return 0
         cfg = load_config(args.config, overrides=overrides)
         from codal_rag.storage.json_io import load_json
         scope = None

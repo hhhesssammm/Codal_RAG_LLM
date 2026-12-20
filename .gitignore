@@ -18,3 +18,4 @@ configs/*.private.json
 *.safetensors
 *.gguf
 *.faiss
+.external-benchmarks/
