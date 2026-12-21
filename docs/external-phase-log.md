@@ -6,9 +6,9 @@ This log is independent of the historical CodalBench phase log. See [acquisition
 
 The repository and official specification audit was accepted on 20 December 2026. Its report and evidence JSON establish the baseline, dataset pins and previous findings. The thesis baseline is [08db5dd0cdbb8eda9db1810c9ff213c5f0679571](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/08db5dd0cdbb8eda9db1810c9ff213c5f0679571). The external program had no implementation at that revision.
 
-## Phase 1 • submitted for acceptance on 20 December 2026
+## Phase 1 • accepted on 21 December 2026
 
-Branch `feat/external-financial-benchmarks` starts at the accepted commit. Implementation and data verification are complete. **User acceptance is pending.** No permission to start Phase 2, execute real-model trials, score benchmarks, run a final evaluation or merge has been given.
+Branch `feat/external-financial-benchmarks` starts at the accepted commit. The user accepted [8b9eca5777e3129d89db9c5a7142d03ebddcceee](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/8b9eca5777e3129d89db9c5a7142d03ebddcceee) and authorized Phase 2 engineering. [All three Phase 1 CI jobs](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/runs/50655775781) passed 295 tests with three existing exclusions each.
 
 ### Commit history
 
@@ -17,7 +17,7 @@ Branch `feat/external-financial-benchmarks` starts at the accepted commit. Imple
 | [d507389](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/d50738940d1830221ee8dc5afdf1f600b637acbb) | CLI, typed releases, pinned acquisition, document metadata, private adapters, public projections, overlap analysis, alignment, snapshot provenance and packaging |
 | [63c3f5c](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/63c3f5c3eefe9e557c11c247a16d28bd21202481) | Offline adapter and end-to-end import contract tests with synthetic inputs |
 | [b263b40](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/b263b4030b4a49544fbea43809301c3c14339886) | Load pandas only when rendering the evaluation chart |
-| This documentation revision | README, reproduction guide and this acceptance record. Use `git log -1 --format=%H -- docs/external-phase-log.md` to identify the log revision in a checkout. |
+| `8b9eca5` | README, reproduction guide and original submission record |
 
 ### Integrity and availability
 
@@ -96,6 +96,78 @@ Linux CPython 3.12.16 with the isolated Phase 0 research environment. The featur
 
 The three exclusions are the existing opt-in cached encoder, provider and converter tests. All timeouts and baseline tests are unchanged. During the startup investigation, the evaluation page imported pandas even when opening the assistant. The traced evaluation module import was about 589 ms including pandas and about 8 ms after deferral. Five fresh-process EGAR runs passed before and five after, with two additional successful import traces. The old three-second timeout did not recur here. Its original root cause remains unconfirmed. Windows results should be taken from CI for the delivered commit.
 
-### Remaining prerequisites
+### Prerequisites recorded at Phase 1 submission
 
-Obtain explicit Phase 1 acceptance and Phase 2 authorization. Preserve both corpus namespaces, review the conflicting filing periods, define the audited conversion sample, retain original page zero alongside future canonical page one, and review text, table and unit alignment. Establish independent FinLFQA filing identifiers and rights before any full-filing claim. Keep the evaluator correction, code isolation review and model authorization outside this phase.
+User acceptance and authorization were subsequently received. Preserve both corpus namespaces, review the conflicting filing periods, define the audited conversion sample, retain original page zero alongside future canonical page one, and review text, table and unit alignment. Establish independent FinLFQA filing identifiers and rights before any full-filing claim. Keep the evaluator correction, code isolation review and model authorization outside this phase.
+
+## Phase 2 • submitted for engineering acceptance on 21 December 2026
+
+**Acceptance pending.** No converter is scientifically approved. Full conversion, retrieval experiments, scoring, model QA, final evaluation, Phase 3 and merging remain unauthorized. See the [architecture, PowerShell and review instructions](external-documents.md). Commits on `feat/external-financial-benchmarks` follow the accepted Phase 1 revision.
+
+| Revision | Scope |
+|---|---|
+| [2ab86d4](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/2ab86d4329164a7106b41337848363cb2d352094) | Extend archive adapters and CDM, verify snapshots, preserve passage coordinates, run paired conversions and private evidence joins |
+| [7440a23](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/7440a238ab21a8b75e0e38a1398ce743f8c3ac70) | Synthetic integrity, recovery, provenance, isolation, mapping and human review controls |
+| Documentation commit | README, this log and the Phase 2 guide. Resolve with `git log -1 --format=%H -- docs/external-documents.md`. |
+
+### Source accounting
+
+- The two accepted Phase 1 snapshots passed manifest, regenerated artifact, registry, cache and SHA-256 checks. The independent namespace inventories retain 84 documents and 12,013 pages for notebook84, and 360 documents and 53,399 pages for metadata360. The 84 are a subset. Metadata360 retains all 361 metadata rows and five report types. FOOTLOCKER retains both 2022 and 2023 with no single report year. No extra upstream PDF was ingested.
+- The sample used only independently available PDF properties. Both converters operated on one page per selected document. None of the 360 documents has a scientifically approved complete conversion. No full-corpus run occurred.
+- FinLFQA retained 302 validation and 706 test records. Ordered paragraph slots total 12,640 and 28,155, respectively, including 38 and 112 blank positions. Derived pools have 2,564 and 4,421 distinct ticker/text pairs. The private join preserved clause evidence values exactly. It found 816 and 2,131 addressable links plus 2 and 21 invalid or null link entries. Empty lists are retained separately in the original coordinates.
+- [Long et al., section 3.2](https://aclanthology.org/2025.findings-emnlp.908.pdf) describes same-quarter Form 10-Q reports. The released record fields contain no filing identifier. No context slot contained a standard dashed accession or SEC archive URL. Dates, quarter mentions and tickers cannot establish an accession or the authoritative document revision. No original FinLFQA filing association was verified. Obtain an author crosswalk or independently verify issuer, accession, quarter, amendments and source correspondence before enabling full-document retrieval.
+- Independent checks compared every supplied paragraph, index, company order, blank and clause coordinate to the pinned release. Derived outputs have no original task keys or clause data. The mapping and audit jobs created no runtime directory. The private manifest, page images, evidence and answer files remain outside Git. This checks serialization and access contracts. No answering system was executed.
+
+### Paired diagnostics v1
+
+The predefined rule `fb-layout/1` ranks two page numbers per source by a digest of design, source hash and page. Inspecting all 720 probes produced 312 table proxies, 298 dense text proxies, 51 complex proxies and no page meeting the image-dominant scan rule. The remaining probes were unclassified. There were no probe errors. Select distinct sources in fixed order with quotas of 6 scanned, 14 complex, 20 table and 20 text, then fill missing slots deterministically from the remaining candidates. The final set had 24 text, 22 table and 14 complex pages. These are heuristic strata, not human labels. The bounded probe cannot establish absence of scans in the rest of the corpus.
+
+- Sample digest `75b28d244e460643fb1cd544e4e37d87b238d48acece4532c1cfadc29ec5e986`
+- Paired output digest `faa13bc1b0c10619a9128b6d2dc477b5139415c06e6556c5ab18f6cc9fd4e8ec`
+- Docling Slim 2.158.0, Core 2.110.0 and Parse 7.29.1 used NativePdfPipeline, one parser thread, no model weights, page images or picture images.
+- PyMuPDF4LLM 2.2 and PyMuPDF 2.2 used page-local header detection, strict line tables, Markdown and force_text. Layout inference and OCR were disabled. An initial layout-enabled attempt was halted by automatic approval review after four outputs because of an attempted Microsoft telemetry connection with an unverified payload. All four outputs were excluded. The replacement profile used a different cache key and no ONNX model. Network sockets and ONNX Runtime imports were blocked during the measured offline runs. No QA model, inference provider or generated code was used.
+
+| Automated observation | Docling native | PyMuPDF4LLM rules |
+|---|---:|---:|
+| Attempted | 60 | 60 |
+| Nonempty conversions accepted by the parser | 60 | 59 |
+| Page failures | 0/60 | 1/60 |
+| Pages with explicit CDM headings | 0 | 1 |
+| Pages with explicit CDM tables | 0 | 4 |
+| Matched numeric string occurrences versus native text | 2,166 / 2,168 | 2,150 / 2,168 |
+
+These counts describe outputs, not accuracy. The native PDF text comparator shares a dependency with PyMuPDF4LLM and contains no reviewed reading order, sign, scale or cell labels. Human annotation coverage is **0/60**. Heading F1, level accuracy, CER, cell and row/column alignment, units, negative values, periods and cell locations remain unmeasured on real pages. The accompanying private packet contains the images, both output records for each page, blank reference fields and hashes. The audit requires human alignment and review.
+
+Visual spot checks by the assistant, separate from human measurement, found the following.
+
+- AES 2015 10-K, PDF page 263, has a populated two-column subsidiary listing. The rules converter returned no text and the failure persisted on retry. Native extraction flattened the rows.
+- Boeing 2021 10-K, PDF page 99, has separate severance rows and period columns. The rules output folded several rows into a multiline cell, exposing a structural error despite its nonempty status.
+- AMD 2017 10-K, PDF page 228, has a certification title. Bold or plain text can survive while the hierarchy is lost. Heading and repeated-header handling require review.
+
+### Private evidence diagnostics
+
+The 150 questions have 189 evidence occurrences on 168 distinct pages of 84 PDFs. Six reference index zero. Every original index was mapped to its one-based PDF page. Diagnostic source extraction read those pages privately. This is separate from the 60-page sample and cannot affect runtime conversion.
+
+| Status | Occurrences |
+|---|---:|
+| Unique literal span | 3 |
+| Verified structural text join | 63 |
+| Unique partial fragment, review required | 116 |
+| Ambiguous complete positions | 0 |
+| Page only | 7 |
+| Unresolved page or quotation | 0 |
+
+All references had full positional matches for 51 questions. The remaining 99 lack at least one complete match. A separate check resolved the stored complete and candidate offsets against their page digests, raw blocks and source revisions. Complete spans reproduced the entire whitespace-normalized quotation. Report digest `b76c5d9c36c5dce38d38d162d32478281cc02817652a1148001fb258a17d7183`. No fuzzy, partial or page-only result was promoted to gold. Retrieval recall, evidence coverage, citation support and cell-level numerical grounding cannot be certified against an unapproved conversion. Do not silently score only the 51.
+
+### Resources, recovery and regression
+
+- Cold paired CLI run, Linux CPU, Python 3.12.16. Converter calls took 15.94 and 29.07 seconds in total, respectively. The full audit job took approximately 81 seconds including snapshot checks, preflight, image rendering and export. Single-process spot observations were about 317 MiB peak for the native loop and 295 MiB for the rules loop. Reserve at least 2 GiB per worker for planning. No GPU was needed.
+- Linear extrapolation to 53,399 pages yields about 3.9 and 7.2 CPU-worker hours of converter calls, respectively, or roughly 11.1 hours for both in sequence. Plan 1–2 days with validation, retries and slow pages. Estimated page record sizes are 2.24 and 1.44 GB, plus about 0.50 GB of receipts and conversion objects and 0.72 GB of source cache. Reserve 10–15 GB free for both profiles and staging, excluding environments, OCR, full-page image collections and indexes. This extrapolation uses bounded one-page jobs and is not a throughput guarantee.
+- Two replays each reused 119 successful receipts and retried the single failed conversion. The same paired digest recurred. Separate tests exercised interruption, corruption, stale correction rejection, revision and configuration changes and cross-corpus reuse. Both snapshot manifests and all 368 output file hashes were independently checked.
+- The unchanged baseline passed 295 tests with 3 opt-in deselections. The first combined development run had 11 passes and one incorrect synthetic assertion about the heading F1 denominator. Its expected count was corrected to include reference and predicted headings. An intermediate full suite passed 306 tests. The final focused file set passed 15 tests, including 12 added tests.
+- A concurrent full run had 305 passes, two failures and three deselections. The evaluation UI hit the unchanged three-second Streamlit timeout. Git HEAD moved between freeze and verification during commit recording, and the study gate flagged a protocol change. The gate includes Git provenance. With a fixed revision and no conversion job, both tests and the EGAR UI test passed together. Two subsequent strict full runs each passed 307 tests with three existing exclusions, in 29.55 and 32.88 seconds. Intermittent UI timing remains an open risk. No timeout or baseline assertion changed.
+- pip check, conversion environment checks, Ruff, source and wheel builds passed. Check GitHub Actions for the Windows and Linux runs on the submitted revision.
+
+### Before Phase 3
+
+Obtain explicit acceptance and separate authorization. Resolve conversion quality through independent annotation and review, including layout, scanned coverage, tables, signs and period columns. Approve an implementation profile and bounded resource plan before expanding conversion. Validate crosswalks to approved CDM spans. Keep unsupported filings and partial mappings explicitly ineligible for affected metrics. Continue to separate official supplied context from any derived retrieval experiment.
