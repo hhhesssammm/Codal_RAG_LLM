@@ -22,6 +22,32 @@ class Markdown:
 class Docling:
     name = "docling"
 
+    def convert_page(self, source, number, settings):
+        """One original page. Never initialize the default model pipeline here."""
+        from docling.document_converter import DocumentConverter, NativePdfFormatOption
+        from docling.datamodel.base_models import InputFormat, ConversionStatus
+        from docling.datamodel.pipeline_options import NativePdfPipelineOptions
+        from docling.datamodel.base_models import DocumentStream
+
+        if not hasattr(self, "_native") or self._options != digest(settings):
+            options = NativePdfFormatOption(
+                pipeline_options=NativePdfPipelineOptions(**settings)
+            )
+            self._native = DocumentConverter(
+                allowed_formats=[InputFormat.PDF],
+                format_options={InputFormat.PDF: options},
+            )
+            self._options = digest(settings)
+        result = self._native.convert(
+            DocumentStream(name="source.pdf", stream=source),
+            page_range=(number, number),
+        )
+        if result.status != ConversionStatus.SUCCESS or set(result.document.pages) != {
+            number
+        }:
+            raise ValueError("Docling incomplete or wrong page")
+        return result.document.export_to_markdown(page_no=number)
+
     def convert(self, path):
         from docling.document_converter import DocumentConverter
 
@@ -35,6 +61,31 @@ class Docling:
 
 class PyMuPDF4LLM:
     name = "pymupdf4llm"
+
+    def convert_page(self, source, number, settings):
+        import pymupdf
+        import pymupdf4llm
+
+        # Only the rule-based path. The default layout engine may initialize ONNX.
+        old = pymupdf4llm._use_layout
+        try:
+            pymupdf4llm.use_layout(False)
+            with pymupdf.open(stream=source, filetype="pdf") as pdf:
+                selected = [number - 1]
+                headers = pymupdf4llm.IdentifyHeaders(pdf, pages=selected)
+                (page,) = pymupdf4llm.to_markdown(
+                    pdf,
+                    pages=selected,
+                    page_chunks=True,
+                    hdr_info=headers,
+                    show_progress=False,
+                    **settings,
+                )
+                if page["metadata"].get("page") != number:
+                    raise ValueError("PyMuPDF4LLM returned wrong page")
+                return page["text"]
+        finally:
+            pymupdf4llm.use_layout(old)
 
     def convert(self, path):
         import pymupdf4llm
@@ -62,6 +113,13 @@ class Archive:
         self.db.execute("""CREATE TABLE IF NOT EXISTS reports
             (id TEXT, version TEXT, sha TEXT UNIQUE, notice TEXT UNIQUE, snapshot TEXT, original TEXT,
             active INTEGER, PRIMARY KEY(id, version))""")
+
+    @staticmethod
+    def external(metadata, pages):
+        """Build from a verified external source. Never insert into the Codal notice DB."""
+        from .canonical import external_document
+
+        return external_document(metadata, pages)
 
     def current(self):
         return [

@@ -86,7 +86,7 @@ ERRORS = (
 TARGET = 60
 
 
-def _index(rows, *, reference=False):
+def _index(rows, *, reference=False, strata=STRATA):
     result = {}
     for page in rows:
         number = page["page_number"]
@@ -101,7 +101,7 @@ def _index(rows, *, reference=False):
             raise ValueError("Invalid page content")
         if reference:
             if (
-                page["stratum"] not in STRATA
+                page["stratum"] not in strata
                 or not page.get("source_location")
                 or not page["text"].strip()
             ):
@@ -251,3 +251,82 @@ def verify_report(report, documents):
     if digest(expected) != digest(report):
         raise ValueError("Conversion report, original or controlled Markdown changed")
     return report["report_hash"]
+
+
+def external_audit(packet, annotations, *, expected_hash):
+    """Human-aligned external measurements only. No path to Codal approval."""
+    from codal_rag.storage.json_io import digest
+
+    if (
+        digest(packet) != expected_hash
+        or annotations.get("packet_hash") != expected_hash
+        or packet.get("version") != "financebench-paired/1"
+    ):
+        raise ValueError("Different conversion packet")
+    if annotations.get("human_reviewed") is not True or not all(
+        isinstance(annotations.get(k), str) and annotations[k].strip()
+        for k in ("annotator", "reviewer", "annotation_version", "reviewed_at")
+    ):
+        raise ValueError("Complete review provenance required")
+    if annotations["annotator"].strip() == annotations["reviewer"].strip():
+        raise ValueError("Independent review required")
+    if packet.get("synthetic") is not False:
+        raise ValueError("Use audit() separately for synthetic pages")
+    pages = packet["pages"]
+    ids = {(p["source_hash"], p["page_number"]): p for p in pages}
+    if len(pages) != TARGET or len(ids) != TARGET:
+        raise ValueError("Invalid paired sample")
+    reference = annotations["reference"]
+
+    def aligned(rows, keys):
+        actual = {(p["source_hash"], p["page_number"]) for p in rows}
+        if len(actual) != len(rows) or actual != keys:
+            raise ValueError("Different annotation page selection")
+        for p in rows:
+            sample = ids[p["source_hash"], p["page_number"]]
+            if p["stratum"] != sample["stratum"]:
+                raise ValueError("Stratum changed")
+
+    aligned(reference, set(ids))
+    # Reuse reference shape checks, with a distinct external layout stratum.
+    validated = []
+    for page in reference:
+        # Sampling strata are layout proxies. A reviewer can document a false positive
+        # without inventing cell coordinates or changing the frozen sample.
+        if (
+            page["stratum"] == "table"
+            and not page["cells"]
+            and isinstance(page.get("no_table_reason"), str)
+            and page["no_table_reason"].strip()
+        ):
+            validated.append(dict(page, stratum="text"))
+        else:
+            validated.append(page)
+    _index(validated, reference=True, strata=STRATA | {"complex"})
+    scores = {}
+    for name in CONVERTERS:
+        outputs = annotations["observations"][name]
+        succeeded = {
+            k for k, p in ids.items() if p["outputs"][name]["status"] == "converted"
+        }
+        aligned(outputs, succeeded)
+        _index(outputs)
+        for p in outputs:
+            target = ids[p["source_hash"], p["page_number"]]["outputs"][name]
+            if (
+                p.get("conversion_hash") != target["conversion_hash"]
+                or digest(p["text"]) != target["text_hash"]
+            ):
+                raise ValueError("Observation no longer matches raw converter text")
+        values = audit(reference, outputs)
+        values["metrics"]["page_failure_rate"] = dict(
+            value=(TARGET - len(outputs)) / TARGET, n=TARGET
+        )
+        scores[name] = values
+    return dict(
+        version="external-human-review/1",
+        packet_hash=expected_hash,
+        annotation_hash=digest(annotations),
+        scores=scores,
+        approval="pending",
+    )
