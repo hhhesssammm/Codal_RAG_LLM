@@ -212,3 +212,67 @@ def test_cli_without_documents_and_reject_corrupt_source(release, tmp_path):
     with pytest.raises(ValueError, match="Checksum"):
         snapshot.import_snapshot(cache, tmp_path / "invalid", Corpus.NONE)
     assert not (tmp_path / "invalid").exists()
+
+
+def test_document_snapshot_boundary_and_integrity(release, tmp_path):
+    from codal_rag.benchmark.external.sources import check_snapshot
+    from codal_rag.benchmark.external.processing import prepare
+    from codal_rag.storage.json_io import save_json
+
+    cache, extra = release
+    pool = Corpus.NOTEBOOK
+    acquisition.acquire(cache, pool)
+    source = tmp_path / "source"
+    snapshot.import_snapshot(cache, source, pool)
+    out = tmp_path / "prepared"
+    assert (
+        main(
+            [
+                "external",
+                "documents",
+                "--snapshot",
+                str(source),
+                "--cache",
+                str(cache),
+                "--corpus",
+                pool.value,
+                "--output",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    docs = load_json(
+        out / "runtime" / Track.SHARED.value / pool.value / "inventory.json"
+    )
+    assert len(docs["inventory"]) == 84 and extra not in docs["inventory"]
+    for path in (out / "runtime").rglob("*.json"):
+        text = path.read_text(encoding="utf-8")
+        assert (
+            "HIDDEN" not in text
+            and "evidence" not in text
+            and "raise AssertionError" not in text
+        )
+        if Track.DERIVED.value in path.parts:
+            assert "original_id" not in text and "paragraph_index" not in text
+    assert (out / "private" / "attributions-test.json").exists()
+    with pytest.raises(FileExistsError):
+        prepare("documents", source, cache, pool, out)
+    with pytest.raises(ValueError):
+        prepare("documents", source, cache, pool, cache / "nested")
+    with pytest.raises(ValueError):
+        check_snapshot(source, cache, Corpus.PAPER)
+    path = source / "runtime" / Track.SUPPLIED.value / "test" / "questions.json"
+    initial = path.read_bytes()
+    path.write_bytes(b"[]")
+    with pytest.raises(ValueError, match="artifact"):
+        prepare("documents", source, cache, pool, tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+    path.write_bytes(initial)
+    manifest = source / "private" / "manifest.json"
+    record = load_json(manifest)
+    record.pop("manifest_hash")
+    record["sources"]["questions"]["sha256"] = "changed"
+    save_json(dict(record, manifest_hash=digest(record)), manifest)
+    with pytest.raises(ValueError, match="revision"):
+        check_snapshot(source, cache, pool)
