@@ -12,6 +12,12 @@ from codal_rag.evaluation.unified import score, mean
 from codal_rag.evaluation.statistics import paired_cluster_bootstrap
 from codal_rag.experiments.manager import read_record, now
 from codal_rag.experiments.registry import COMPARISONS
+from codal_rag.experiments.observations import (
+    native_plan,
+    fixture_run,
+    native_run,
+    bound_annotations,
+)
 from codal_rag.storage.json_io import digest, load_json, save_json
 
 
@@ -110,26 +116,7 @@ def evaluate(
         raise ValueError("Judge differs from plan")
     docs = {d["metadata"]["document_id"]: d for d in data["documents"]}
     questions = {q["question_id"]: q for q in data["questions"]}
-    expected = {
-        (q["question_id"], m, i)
-        for q in questions.values()
-        if q["split"] == spec["split"]
-        for m in spec["methods"]
-        for i in range(spec["settings"]["repeats"])
-    }
-    planned = {
-        f"{i}-{m}-{qid}": dict(qid=qid, method=m, repeat=i)
-        for qid, m, i in sorted(expected)
-    }
-    if (
-        len(expected) != run["total"]
-        or set(run["tasks"]) - planned.keys()
-        or any(
-            any(item[k] != v for k, v in planned[key].items())
-            for key, item in run["tasks"].items()
-        )
-    ):
-        raise ValueError("Task manifest differs from registered comparisons")
+    planned = native_plan(run, questions)
     raw = []
     adjudications = {}
     grouped = defaultdict(list)
@@ -308,6 +295,11 @@ def export(report, root):
     output = Path(root) / ("evaluation-" + uuid4().hex)
     output.mkdir(parents=True, exist_ok=False)
     save_json(report, output / "report.json")
+    if report.get("schema_version") == "benchmark-metrics/1":
+        tmp = output / "results.tmp"
+        tmp.write_bytes(metric_csv(report))
+        os.replace(tmp, output / "results.csv")
+        return output
     fields = [
         "task",
         "method",
@@ -345,3 +337,223 @@ def export(report, root):
     tmp.write_bytes(buf.getvalue().encode("utf-8-sig"))
     os.replace(tmp, output / "results.csv")
     return output
+
+
+def _metric_summary(rows):
+    from collections import Counter
+
+    result = aggregate(rows)
+    for k, data in result.items():
+        counts = Counter(r["states"][k] for r in rows)
+        # Native report.aggregate uses 'missing' for every null. Keep distinct causes here.
+        data.pop("ineligible")
+        data.pop("companies")
+        data.update(
+            {
+                name: counts[name]
+                for name in ("inapplicable", "unavailable", "missing", "failed")
+            }
+        )
+        data.update(planned=len(rows), coverage=data["n"] / len(rows))
+    return result
+
+
+def rescore(
+    root, *, selected=None, method=None, repeat=None, snapshot=None, annotations=None
+):
+    """Read-only extension of the experiment report. Only known synthetic snapshots enter here."""
+    from collections import Counter
+    from codal_rag.benchmark.integration import SUPPLIED
+    from codal_rag.evaluation.fixtures import references
+    from codal_rag.evaluation.official import ExtractedPrediction, finlfqa, provenance
+    from codal_rag.evaluation.standard import catalog, policy
+    from codal_rag.evaluation.unified import standard_scores
+    from codal_rag.pipelines.research import package_fingerprint
+
+    root = Path(root).resolve()
+    run = load_json(root / "run.json")
+    if snapshot is None:
+        view, planned, saved = fixture_run(root, run)
+        refs, release = references(view)
+    else:
+        view, planned, saved, refs = native_run(root, run, snapshot)
+        release = []
+    extra = bound_annotations(view, saved, annotations)
+    config = policy()
+    definitions = catalog(config)
+    metrics = list(definitions) if selected is None else list(selected)
+    if (
+        not metrics
+        or len(metrics) != len(set(metrics))
+        or set(metrics) - definitions.keys()
+    ):
+        raise ValueError("Choose distinct registered metrics")
+    if repeat is not None and type(repeat) is not int:
+        raise ValueError("Repeat must be a zero-based integer")
+    groups = defaultdict(list)
+    for key, (qid, m, i) in planned.items():
+        if (method is None or method == m) and (repeat is None or repeat == i):
+            groups[m, i].append((key, qid))
+    if not groups:
+        raise ValueError("Unregistered method or repetition")
+    rows = []
+    for (m, i), tasks in groups.items():
+        aligned = {}
+        if view.selection.track == SUPPLIED and any(
+            k.startswith("fl.") for k in metrics
+        ):
+            keys = {r.key.original_id: r.key for r in release}
+            outputs = []
+            for key, qid in tasks:
+                if key not in saved or saved[key]["response"]["status"] in (
+                    "system_failure",
+                    "not_generated",
+                ):
+                    continue
+                response = {**saved[key]["response"], **extra.get(key, {})}
+                outputs.append(
+                    ExtractedPrediction(
+                        keys[qid],
+                        response["answer"],
+                        response.get("numbers"),
+                        response.get("evidence"),
+                        response.get("knowledge"),
+                    )
+                )
+            aligned = finlfqa(
+                release,
+                outputs,
+                split=view.selection.split,
+                subset=[q for _, q in tasks],
+            )
+        for key, qid in tasks:
+            record = saved.get(key)
+            scores = standard_scores(
+                view.selection,
+                refs[qid],
+                record,
+                metrics=metrics,
+                config=config,
+                adapted=aligned.get(qid),
+                decision=extra.get(key),
+            )
+            rows.append(
+                dict(
+                    task=key,
+                    id=qid,
+                    method=m,
+                    repeat=i,
+                    observed=key in saved,
+                    company_id=None,
+                    prediction_hash=digest(record) if record is not None else None,
+                    **scores,
+                )
+            )
+    breakdown = {}
+    for m, i in groups:
+        subset = [r for r in rows if r["method"] == m and r["repeat"] == i]
+        breakdown.setdefault(m, {})[str(i)] = dict(
+            observations=dict(Counter(r["observation"] for r in subset)),
+            metrics=_metric_summary(subset),
+        )
+    overall = {}
+    for m in breakdown:
+        trials = [r for r in rows if r["method"] == m]
+        by_id = defaultdict(list)
+        for t in trials:
+            by_id[t["id"]].append(t)
+        overall[m] = {}
+        for k in metrics:
+            averages = [
+                mean(r["metrics"][k] for r in subset) for subset in by_id.values()
+            ]
+            n = sum(v is not None for v in averages)
+            overall[m][k] = dict(
+                mean=mean(averages),
+                n=n,
+                planned=len(averages),
+                coverage=n / len(averages),
+            )
+    return dict(
+        schema_version="benchmark-metrics/1",
+        status="synthetic",
+        official=False,
+        identity=view.identity(),
+        evaluation_version=config["version"],
+        configuration=config,
+        metric_hash=digest(config),
+        definitions={k: definitions[k] for k in metrics},
+        upstream=provenance(),
+        run_hash=digest(run),
+        annotations_hash=digest(extra) if extra else None,
+        dataset_hash=run["spec"]["dataset_hash"],
+        corpus_hash=run["spec"]["corpus_hash"],
+        generation_code=run["spec"]["code"],
+        evaluation_code=package_fingerprint(),
+        reference_hash=digest([refs, [r.raw for r in release]]),
+        rows=rows,
+        by_repeat=breakdown,
+        overall=overall,
+        missing_observations=[r["task"] for r in rows if r["observation"] == "missing"],
+    )
+
+
+def metric_csv(report):
+    """Long-form export. Private text, paths, prompts, credentials and raw evidence stay out."""
+    out = io.StringIO(newline="")
+    writer = csv.writer(out)
+    fields = ("dataset", "track", "corpus", "revision", "split")
+    writer.writerow(
+        [
+            *fields,
+            "status",
+            "evaluation_version",
+            "metric_hash",
+            "method",
+            "repeat",
+            "id",
+            "prediction",
+            "metric",
+            "family",
+            "state",
+            "reason",
+            "value",
+            "mean_for_repeat",
+            "scored",
+            "planned",
+            "coverage",
+        ]
+    )
+    for row in report["rows"]:
+        summary = report["by_repeat"][row["method"]][str(row["repeat"])]["metrics"]
+        for k, value in row["metrics"].items():
+            data = summary[k]
+            cells = [
+                *(report["identity"][f] for f in fields),
+                report["status"],
+                report["evaluation_version"],
+                report["metric_hash"],
+                row["method"],
+                row["repeat"],
+                row["id"],
+                row["observation"],
+                k,
+                report["definitions"][k]["family"],
+                row["states"][k],
+                row["reasons"].get(k),
+                value,
+                data["mean"],
+                data["n"],
+                data["planned"],
+                data["coverage"],
+            ]
+            writer.writerow(
+                [
+                    "'" + v
+                    if isinstance(v, str)
+                    and v.lstrip().startswith(("=", "+", "-", "@"))
+                    else v
+                    for v in cells
+                ]
+            )
+    return out.getvalue().encode("utf-8-sig")

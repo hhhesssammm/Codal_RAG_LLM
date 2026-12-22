@@ -22,6 +22,25 @@ def configure(commands):
     )
     actions = bench.add_subparsers(dest="action", required=True)
     actions.add_parser("plan")
+    actions.add_parser(
+        "metrics", help="List metric definitions and frozen offline policy"
+    )
+    scoring = actions.add_parser(
+        "rescore", help="Read a saved synthetic preview, without generation"
+    )
+    scoring.add_argument("--runs", type=Path, required=True)
+    scoring.add_argument("--output", type=Path, required=True)
+    scoring.add_argument(
+        "--snapshot", type=Path, help="Native synthetic v4 CodalBench snapshot only"
+    )
+    scoring.add_argument(
+        "--annotations",
+        type=Path,
+        help="Private labels or already extracted fields bound to predictions",
+    )
+    scoring.add_argument("--metrics", nargs="+")
+    scoring.add_argument("--method")
+    scoring.add_argument("--repeat", type=int)
     for action in ("inspect", "preview"):
         parser = actions.add_parser(action)
         parser.add_argument("--dataset", choices=tuple(DATASETS), required=True)
@@ -53,6 +72,29 @@ def run(args):
     from codal_rag.benchmark.catalog import open_release, codal_snapshot, with_markdown
     from codal_rag.experiments.preview import preview, context_preview
 
+    if args.action == "metrics":
+        from codal_rag.evaluation.standard import catalog, policy
+
+        cfg = policy()
+        return dict(configuration=cfg, metrics=catalog(cfg))
+    if args.action == "rescore":
+        from codal_rag.experiments.report import rescore, export
+
+        report = rescore(
+            args.runs,
+            selected=args.metrics,
+            method=args.method,
+            repeat=args.repeat,
+            snapshot=load_json(args.snapshot) if args.snapshot else None,
+            annotations=load_json(args.annotations) if args.annotations else None,
+        )
+        target = export(report, args.output)
+        return dict(
+            status=report["status"],
+            official=False,
+            rows=len(report["rows"]),
+            output=str(target),
+        )
     if args.action == "plan":
         return plan()
     s = Selection(args.dataset, args.track, args.split, args.corpus)

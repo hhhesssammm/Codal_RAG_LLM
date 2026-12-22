@@ -323,3 +323,133 @@ def score(q, record, docs, mode="deterministic", judgment=None, *, legacy=False)
                 else None
             )
     return metrics, rows
+
+
+def standard_scores(
+    selection,
+    reference,
+    record,
+    *,
+    metrics,
+    config,
+    adapted=None,
+    decision=None,
+    semantic=None,
+):
+    """Sidecar scores for a single saved trial. Do not modify the frozen v4 claim basis."""
+    from codal_rag.benchmark.integration import SUPPLIED, SHARED, DERIVED
+    from codal_rag.evaluation.standard import amount, answer_metrics, normalize
+    from codal_rag.evaluation.retrieval import verified_ranking
+    from codal_rag.evaluation.official import financebench_label, FL_DISABLED
+
+    track = selection.track
+    levels = {SUPPLIED: (), SHARED: ("document", "span"), DERIVED: ("passage",)}.get(
+        track, ("document", "passage", "span")
+    )
+    values = dict.fromkeys(metrics)
+    states = {}
+    reasons = {}
+    response = record["response"] if record is not None else {}
+    status = response.get("status")
+    if record is None:
+        observation = "missing"
+    elif status == "system_failure":
+        observation = "failed"
+    elif status == "not_generated":
+        observation = "not_generated"
+    elif status in ("insufficient_evidence", "unverifiable"):
+        observation = "abstained"
+    elif not status or type(response.get("answer")) is not str:
+        raise ValueError("Invalid prediction")
+    else:
+        observation = "observed"
+    answer = reference.get("answer")
+    text = response.get("answer")
+    long_form = track in (SUPPLIED, DERIVED)
+    lexical = None
+    rankings = {}
+
+    def compute(name):
+        nonlocal lexical
+        group, _, field = name.partition(".")
+        retrieval = group in ("document", "passage", "span")
+        if (
+            (retrieval and group not in levels)
+            or (group == "fl" and track != SUPPLIED)
+            or (group == "fb" and track != SHARED)
+        ):
+            return None, "inapplicable", "wrong_track"
+        if not reference.get("answerable", True):
+            return None, "inapplicable", "unanswerable_control"
+        if group == "fl" and field in FL_DISABLED:
+            return None, "unavailable", "execution_disabled"
+        if name == "sentence_cosine" and semantic is None:
+            return None, "unavailable", "local_encoder_disabled"
+        if name == "rougeLsum" and (
+            not long_form
+            or (answer and len([x for x in answer.splitlines() if x.strip()]) < 2)
+        ):
+            return None, "inapplicable", "no_segmented_summary"
+        if name == "amount_match" and answer and amount(answer) is None:
+            return None, "inapplicable", "non_scalar_reference"
+        if retrieval:
+            qrels = reference.get("relevance", {}).get(group)
+            if (
+                not qrels
+                or qrels.get("verified") is not True
+                or qrels.get("complete") is not True
+                or not qrels.get("items")
+            ):
+                return None, "unavailable", "no_complete_verified_relevance"
+        if observation in {"missing", "failed"}:
+            return None, observation, "prediction_" + observation
+        if retrieval:
+            if group not in rankings:
+                rankings[group] = verified_ranking(
+                    record.get("ranking"), qrels, group, config["cutoffs"]
+                )
+            if rankings[group] is None:
+                return None, "unavailable", "no_ranking"
+            return rankings[group][field], "scored", None
+        if observation == "not_generated":
+            return (
+                None,
+                "inapplicable"
+                if record.get("stop") == "retrieval_only"
+                else "unavailable",
+                "no_generation",
+            )
+        if group == "fb":
+            value = financebench_label(record, decision)[field]
+            if value is None:
+                return None, "unavailable", "independent_label_required"
+            return value, "scored", None
+        if group == "fl":
+            if adapted is None:
+                return None, "unavailable", "no_id_aligned_annotation"
+            if adapted["id"] != record["question_id"]:
+                raise ValueError("Wrong adapted score ID")
+            value = adapted["metrics"][field]
+            if value is None:
+                return None, "unavailable", adapted["reasons"][field]
+            return value, "scored", None
+        if not answer or not normalize(answer):
+            return None, "unavailable", "missing_text_reference"
+        if name == "amount_match":
+            return float(amount(answer) == amount(text)), "scored", None
+        if name == "sentence_cosine":
+            value = semantic.untruncated_similarity(answer, text)
+            if value is None:
+                return None, "unavailable", "empty_or_over_limit_or_missing_encoder"
+            return value, "scored", None
+        if lexical is None:
+            lexical = answer_metrics(answer, text, long_form=long_form)
+        return lexical[name], "scored", None
+
+    for name in metrics:
+        value, state, reason = compute(name)
+        values[name] = value
+        states[name] = state
+        if reason:
+            reasons[name] = reason
+    return dict(observation=observation, metrics=values, states=states, reasons=reasons)

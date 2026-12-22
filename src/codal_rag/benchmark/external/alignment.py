@@ -1,4 +1,4 @@
-"""Private FinLFQA contract for the planned Phase 4 correction. No evaluator."""
+"""Private ID-keyed join for the finlfqa-id-aligned/1 evaluation adapter."""
 
 from __future__ import annotations
 from dataclasses import dataclass

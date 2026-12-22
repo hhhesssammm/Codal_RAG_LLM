@@ -19,6 +19,21 @@ METRICS = {"mean_answer_correctness": "میانگین شباهت واژگانی 
 
 def render(cfg, research):
     intro("ارزیابی پژوهشی", "اجرای ذخیره‌شده را انتخاب کنید تا معیارها، پاسخ مرجع و شواهد هر پرسش را بررسی کنید.")
+    workspace = st.radio(
+        "گزارش",
+        ["native", "metrics"],
+        key="evaluation_workspace",
+        horizontal=True,
+        format_func=lambda k: "گزارش‌های کدال" if k == "native" else "معیارهای بنچمارک",
+    )
+    if workspace == "metrics":
+        from . import metrics
+
+        try:
+            metrics.render(cfg)
+        except (ValueError, TypeError, KeyError, OSError, AttributeError, ImportError):
+            st.error("اجرای مصنوعی معتبر یا وابستگی‌های ارزیابی در دسترس نیست.")
+        return
     root = cfg.path().resolve()
     reports, runs = discover(root)
     manifests = {}

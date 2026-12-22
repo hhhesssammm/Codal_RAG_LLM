@@ -15,6 +15,7 @@ models = ["sentence-transformers>=3,<6", "transformers>=4.41,<5"]
 llm = ["openai>=1.30,<4"]
 ui = ["streamlit>=1.35,<2"]
 conversion = ["docling>=2,<3", "pymupdf4llm>=0.0.17,<3"]
+metrics = ["snowballstemmer==3.2.1"]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1", "build>=1,<2"]
 
 [project.scripts]
@@ -40,3 +41,4 @@ select = ["E9", "F"]
 "codal_rag.benchmark.external" = ["financebench-pdfs.json"]
 
 "codal_rag.benchmark" = ["integration.yaml"]
+"codal_rag.evaluation" = ["metrics.yaml"]

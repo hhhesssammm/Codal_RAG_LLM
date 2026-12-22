@@ -1,0 +1,27 @@
+version: standard-financial/1
+normalization: unicode-fa-en/1
+tokenizer: financial-unicode/1
+retrieval: binary-verified/1
+cutoffs: [1, 5, 10]
+rouge: unicode-overlap/1
+snowballstemmer: 3.2.1
+semantic:
+  metric: sentence-cosine/1
+  model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+  revision: e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+  enabled: false
+financebench:
+  crosswalk_hash: 3f12d962822bde229099a36913ecde76ed0bc5e3160796675d74f4ba4d7f5c41
+  labels: [correct, incorrect, failure_to_answer]
+  inventory:
+    questions: 150
+    references: 189
+    complete_questions: 51
+    complete_references: 66
+finlfqa:
+  correction: finlfqa-id-aligned/1
+  numerical:
+    relative: '0.01'
+    absolute: '0.00001'
+    scales: ['1', '100', '1000', '1000000', '0.01', '0.001', '0.000001']
+  generated_code_metrics: false

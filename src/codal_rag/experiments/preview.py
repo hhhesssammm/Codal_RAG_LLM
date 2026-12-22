@@ -249,6 +249,16 @@ def configuration(view, methods, retrieval_only=False):
     )
 
 
+def fixture_inputs(view, tasks):
+    questions = []
+    for q in tasks:
+        item = dict(question_id=q.original_id, question_text=q.text)
+        if view.selection.track == SUPPLIED:
+            item["companies"] = context_for(view, q.original_id)["companies"]
+        questions.append(item)
+    return questions
+
+
 def preview(
     selection,
     methods,
@@ -264,12 +274,7 @@ def preview(
     cfg = settings()
     config = configuration(view, methods, retrieval_only)
     tasks = view.questions if original_id is None else (view.question(original_id),)
-    questions = []
-    for q in tasks:
-        item = dict(question_id=q.original_id, question_text=q.text)
-        if config["supplied"]:
-            item["companies"] = context_for(view, q.original_id)["companies"]
-        questions.append(item)
+    questions = fixture_inputs(view, tasks)
     split_hash = digest([view.identity(), view.documents])
     spec = dict(
         settings=asdict(cfg),

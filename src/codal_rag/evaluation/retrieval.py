@@ -328,3 +328,90 @@ def calculate_retrieval_metrics(
         ),
     }
 
+
+# The legacy text-matching diagnostics above never establish verified relevance.
+def verified_ranking(hits, relevance, level, cutoffs):
+    """Binary judgments only. None means unavailable, including incomplete qrels."""
+    from math import log2
+    from codal_rag.evaluation.spans import covers, evidence_id, location
+
+    if level not in {"document", "passage", "span"} or any(
+        type(k) is not int or k < 1 for k in cutoffs
+    ):
+        raise ValueError("Invalid relevance unit or cutoff")
+    if (
+        hits is None
+        or not relevance
+        or relevance.get("verified") is not True
+        or relevance.get("complete") is not True
+        or not relevance.get("items")
+    ):
+        return None
+    if relevance.get("level") != level:
+        raise ValueError("Relevance unit mismatch")
+    items = relevance["items"]
+    if level == "span":
+        if any(s.get("evidence_id") != evidence_id(s) for s in items):
+            raise ValueError("Invalid evidence identity")
+        gold = {evidence_id(s): s for s in items}
+    else:
+
+        def identity(item):
+            key = item["document_id"], item["document_version"]
+            if level == "passage":
+                key = (*key, item["block_id"])
+            if any(type(x) is not str or not x for x in key):
+                raise ValueError("Invalid versioned relevance identity")
+            return key
+
+        gold = {identity(item): item for item in items}
+    gains = []
+    recalls = []
+    seen = set()
+    found = set()
+    for hit in hits:
+        c = hit["chunk"]
+        key = c["document_id"], c["document_version"]
+        if not all(type(v) is str and v for v in key):
+            raise ValueError("Invalid ranked document")
+        spans = c.get("source_spans")
+        if level != "document":
+            if not spans:
+                raise ValueError("Missing hit coordinates")
+            if any(location(s)[:2] != key for s in spans):
+                raise ValueError("Conflicting hit coordinates")
+        if level == "span":
+            # A returned chunk ranks once, even if it contains several relevant spans.
+            units = [
+                (
+                    tuple(evidence_id(s) for s in spans),
+                    {i for i, g in gold.items() if covers(g, [hit])},
+                )
+            ]
+        elif level == "passage":
+            units = [(identity(s), {identity(s)}) for s in spans]
+        else:
+            units = [(key, {key})]
+        for unit, matched in units:
+            if unit in seen:
+                continue
+            seen.add(unit)
+            new = matched.intersection(gold) - found
+            found.update(new)
+            gains.append(int(bool(new)))
+            recalls.append(len(found) / len(gold))
+    result = {"mrr": next((1 / i for i, v in enumerate(gains, 1) if v), 0.0)}
+    for k in cutoffs:
+        ranked = gains[:k]
+        count = sum(ranked)
+        dcg = sum(v / log2(i + 2) for i, v in enumerate(ranked))
+        ideal = sum(1 / log2(i + 2) for i in range(min(k, len(gold))))
+        result.update(
+            {
+                f"recall@{k}": recalls[len(ranked) - 1] if ranked else 0.0,
+                f"precision@{k}": count / k,
+                f"hit_rate@{k}": float(count > 0),
+                f"ndcg@{k}": dcg / ideal,
+            }
+        )
+    return result
