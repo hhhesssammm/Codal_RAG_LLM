@@ -100,9 +100,9 @@ The three exclusions are the existing opt-in cached encoder, provider and conver
 
 User acceptance and authorization were subsequently received. Preserve both corpus namespaces, review the conflicting filing periods, define the audited conversion sample, retain original page zero alongside future canonical page one, and review text, table and unit alignment. Establish independent FinLFQA filing identifiers and rights before any full-filing claim. Keep the evaluator correction, code isolation review and model authorization outside this phase.
 
-## Phase 2 • submitted for engineering acceptance on 21 December 2026
+## Phase 2 • engineering accepted
 
-**Acceptance pending.** No converter is scientifically approved. Full conversion, retrieval experiments, scoring, model QA, final evaluation, Phase 3 and merging remain unauthorized. See the [architecture, PowerShell and review instructions](external-documents.md). Commits on `feat/external-financial-benchmarks` follow the accepted Phase 1 revision.
+The user accepted the engineering baseline on master at [05a9715](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/05a9715bde2ae8897b385e543adc8592c376d279). User-reported Windows regression passed 307 tests with three existing deselections. Ruff, builds and the Streamlit review passed. Scientific converter approval remains pending. See the [architecture, PowerShell and review instructions](external-documents.md). Commits on `feat/external-financial-benchmarks` follow the accepted Phase 1 revision.
 
 | Revision | Scope |
 |---|---|
@@ -171,3 +171,21 @@ All references had full positional matches for 51 questions. The remaining 99 la
 ### Before Phase 3
 
 Obtain explicit acceptance and separate authorization. Resolve conversion quality through independent annotation and review, including layout, scanned coverage, tables, signs and period columns. Approve an implementation profile and bounded resource plan before expanding conversion. Validate crosswalks to approved CDM spans. Keep unsupported filings and partial mappings explicitly ineligible for affected metrics. Continue to separate official supplied context from any derived retrieval experiment.
+
+## Phase 02B • submitted for review on 22 December 2026
+
+The feature branch `feat/external-phase-02b-document-quality` starts at the verified master `05a9715bde2ae8897b385e543adc8592c376d279`. The [technical report and Windows instructions](external-quality.md) cover the paired comparison, private Streamlit review, evidence audit, limitations and proposed acceptance criteria.
+
+| Revision | Scope |
+|---|---|
+| [d67ad0a82c4f69517af44a50908b913f5ad6532b](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/d67ad0a82c4f69517af44a50908b913f5ad6532b) | Geometry adapter, logical line binding, private packet, CDM crosswalk, UI and measurement contract |
+| [006ff0ef8c1c8c4901484c28700f499656701e42](https://github.com/hhhesssammm/Codal_RAG_LLM/commit/006ff0ef8c1c8c4901484c28700f499656701e42) | 19 synthetic unit and integration cases |
+| Submission | Resolve the report revision with `git log -1 --format=%H -- docs/external-quality.md`. [Branch CI runs](https://github.com/hhhesssammm/Codal_RAG_LLM/actions/workflows/research.yml?query=branch%3Afeat%2Fexternal-phase-02b-document-quality) record the Linux and Windows jobs. |
+
+### Results and gates
+
+- Linux Python 3.12.16. Strict baseline 307 passed, three existing opt-in deselections in 15.86 s. Focused additions 19 passed in 2.11 s. Strict full suite at the test revision 326 passed, zero failed, three existing opt-in deselections in 17.85 s. No baseline test or timeout changed. The historical Streamlit timing failure did not recur locally. No claim of permanent resolution.
+- Ruff and pip check passed. The source archive and wheel built using the existing environment. Both were inspected for the new modules and excluded private artifacts. Local Chromium smoke tests showed the same Streamlit entry point rendering the comparison, cell coordinates and review controls. Synthetic tests exercised draft, import, export, disagreement, provenance, isolation, recovery and invalid-input handling.
+- The frozen 60 pages produced 179 successful conversions over three profiles, with one rules failure retained. A fresh build reproduced the replay packet. All 120 original observations were preserved. All 168 private evidence pages passed the final coordinate audit. Verified coverage stayed at 66 of 189 references and 51 of 150 questions with full coverage. The 123 incomplete references remain incomplete.
+- FinLFQA retained 302 validation and 706 test records, 150 blank slots and 23 invalid links. All five regenerated runtime files matched Phase 2. Complete filings remain unverified. No generated code was executed.
+- **Engineering** awaits user acceptance. **Human annotations** are 0 of 60 independently reviewed. **Scientific approval** remains pending. **Evidence mapping** is traceable for complete spans and insufficient for general scoring. **Full-corpus conversion** and **Phase 3** have no authorization. No QA, benchmark-wide retrieval, scoring, model run or master merge took place.

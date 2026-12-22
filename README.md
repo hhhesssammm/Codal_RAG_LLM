@@ -2,7 +2,7 @@
 
 ## External financial benchmark data
 
-[Acquisition and data contracts](docs/external-benchmarks.md) · [Ingestion and evidence mapping](docs/external-documents.md) · [Separate phase log](docs/external-phase-log.md)
+[Acquisition and data contracts](docs/external-benchmarks.md) · [Ingestion and evidence mapping](docs/external-documents.md) · [Document quality and private review](docs/external-quality.md) · [Separate phase log](docs/external-phase-log.md)
 
 The `external acquire` and `external import` commands prepare pinned FinanceBench and FinLFQA data. Scoring and model runs remain disabled for these tracks.
 
