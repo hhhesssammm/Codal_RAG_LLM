@@ -13,7 +13,7 @@ def distance(a, b):
     return row[-1]
 
 
-def audit(reference, predicted, target=60):
+def audit(reference, predicted, target=60, *, quality=False):
     def index(rows):
         result = {(r["source_hash"], r["page_number"]): r for r in rows}
         if len(result) != len(rows):
@@ -34,6 +34,23 @@ def audit(reference, predicted, target=60):
         p = out.get(key, {})
         gold, found = g["headings"], p.get("headings", {})
         common = set(gold) & set(found)
+        if quality:
+            add("heading_precision", len(common), len(found))
+            add("heading_recall", len(common), len(gold))
+            add("page_failure_rate", int(key not in out))
+            for metric in (
+                "value",
+                "row",
+                "column",
+                "alignment",
+                "negative",
+                "negative_preservation",
+                "unit",
+                "scale",
+                "period",
+                "source_location",
+            ):
+                add(metric, 0, 0)
         add("heading_f1", 2 * len(common), len(gold) + len(found))
         add(
             "heading_level_accuracy",
@@ -43,6 +60,10 @@ def audit(reference, predicted, target=60):
         add("cer", distance(g["text"], p.get("text", "")), len(g["text"]))
         for cid, cell in g["cells"].items():
             candidate = p.get("cells", {}).get(cid, {})
+            if quality and cell.get("negative") is True:
+                add("negative_preservation", candidate.get("negative") is True)
+            if quality and cell.get("scale") is not None:
+                add("scale", candidate.get("scale") == cell["scale"])
             for field in (
                 "value",
                 "row",

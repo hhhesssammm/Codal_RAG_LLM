@@ -10,6 +10,9 @@ PAGE = 15
 
 def render(cfg, research):
     intro("مدیریت اسناد", "گزارش، دورهٔ مالی و مرز قطعه‌هایی را که در بازیابی استفاده می‌شوند بررسی کنید.")
+    if research:
+        with st.expander("بازبینی خصوصی کیفیت تبدیل اسناد"):
+            st.caption("همین برنامه را با تنظیمات محلی بازبینی اجرا کنید. راهنما در docs/external-quality.md است.")
     cats, manifests = {}, {}
     for method in ("baseline", "proposed"):
         cat = catalog_for(cfg, method)
@@ -74,3 +77,8 @@ def render(cfg, research):
             metadata(row, {"token_count": "تعداد توکن", "chunk_type": "نوع قطعه", "source_block_ids": "بلوک‌های منبع",
                            "table_part": "بخش جدول", "table_parts": "تعداد بخش‌ها"})
             source(row)
+
+
+def review(root, expected):
+    from . import quality
+    quality.render(root, expected)

@@ -38,9 +38,9 @@ def observe(result, native):
     )
 
 
-def measurements(pages):
+def measurements(pages, profiles=CONVERTERS):
     data = {}
-    for name in CONVERTERS:
+    for name in profiles:
         outputs = [p["outputs"][name] for p in pages]
         failed = sum(o["status"] != "converted" for o in outputs)
         data[name] = dict(

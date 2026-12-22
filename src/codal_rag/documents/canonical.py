@@ -6,10 +6,10 @@ from codal_rag.evaluation.spans import evidence_id
 from codal_rag.storage.json_io import digest
 
 
-def rows(text):
+def rows(text, logical=None):
     offset = 0
     result = []
-    for i, line in enumerate(text.split("\n")):
+    for i, line in enumerate(text.split("\n") if logical is None else logical):
         row = dict(row_id=f"r{i}", start=offset, end=offset + len(line), cells=[])
         if i != 1:
             bars = [m.start() for m in re.finditer(r"(?<!\\)\|", line)]
@@ -35,7 +35,7 @@ def rows(text):
     return result
 
 
-def build(meta, pages, *, external=False):
+def build(meta, pages, *, external=False, logical=None):
     pages = list(pages)
     numbers = [n for n, _ in pages if n is not None]
     if len(set(numbers)) != len(numbers) or any(
@@ -50,7 +50,9 @@ def build(meta, pages, *, external=False):
             stack.clear()
         previous = page
         first = len(blocks)
-        lines = markdown.splitlines()
+        lines = markdown.splitlines() if logical is None else logical[page]
+        if logical is not None and (not external or "\n".join(lines) != markdown):
+            raise ValueError("Invalid converter boundaries")
         i = 0
         while i < len(lines):
             if not lines[i].strip():
@@ -106,7 +108,10 @@ def build(meta, pages, *, external=False):
             if heading:
                 block["level"] = heading[0]
             if kind == "table":
-                block.update(table_id=bid, rows=rows(body))
+                block.update(
+                    table_id=bid,
+                    rows=rows(body, lines[start:i] if logical is not None else None),
+                )
             blocks.append(block)
     if not blocks or (not external and not any(b["kind"] != "heading" for b in blocks)):
         raise ValueError("No searchable report content")
@@ -174,7 +179,7 @@ def matching_view(text):
     ]
 
 
-def external_document(meta, pages):
+def external_document(meta, pages, *, logical=None):
     """Extend the ordinary CDM without changing the contracted Persian parser."""
     for k in (
         "benchmark",
@@ -204,6 +209,9 @@ def external_document(meta, pages):
     # Retain exact converter output. Only standardize Markdown table delimiter widths.
     prepared = []
     for number, raw in pages:
+        if logical is not None:
+            prepared.append((number, raw))
+            continue
         lines = raw.splitlines()
         for i, line in enumerate(lines):
             if (
@@ -213,7 +221,7 @@ def external_document(meta, pages):
             ):
                 lines[i] = re.sub(r"-+", lambda m: "-" * max(3, len(m[0])), line)
         prepared.append((number, "\n".join(lines)))
-    doc = build(meta, prepared, external=True)
+    doc = build(meta, prepared, external=True, logical=logical)
     doc["raw_pages"] = [dict(page_number=n, text=t) for n, t in pages]
     previous = None
     for b in doc["blocks"]:

@@ -8,11 +8,22 @@ from importlib.metadata import version
 from io import BytesIO
 from time import perf_counter
 
+from codal_rag.documents.geometry import (
+    Geometry,
+    Layout,
+    attach_positions,
+    logical_lines,
+)
 from codal_rag.documents.ingestion import ADAPTERS, Archive
 from codal_rag.storage.json_io import digest, load_json, save_json, save_once
 
 
 PROFILES = {
+    "geometry": (
+        {"pymupdf": "2.2"},
+        dict(gap_em=1.35, row_em=0.38),
+        "native-line-grid/1",
+    ),
     "docling": (
         {
             "docling-slim": "2.158.0",
@@ -41,9 +52,12 @@ def pinned(name):
     packages, settings, mode = PROFILES[name]
     if any(version(k) != v for k, v in packages.items()):
         raise ValueError(f"{name} requires pinned conversion dependencies {packages}")
-    return ADAPTERS[name](), dict(
+    adapter = Geometry() if name == "geometry" else ADAPTERS[name]()
+    return adapter, dict(
         converter=name,
-        converter_version=packages["docling-slim" if name == "docling" else name],
+        converter_version="1"
+        if name == "geometry"
+        else packages["docling-slim" if name == "docling" else name],
         packages=packages,
         settings=settings,
         mode=mode,
@@ -70,6 +84,8 @@ def convert_page(store, meta, raw, number, adapter, profile):
     key = digest(identity)
     base = store / sha
     checkpoint = base / (key + ".json")
+    if (store / "objects").is_symlink():
+        raise ValueError("Unsafe conversion store")
     if checkpoint.is_symlink() or base.is_symlink():
         raise ValueError("Unsafe conversion checkpoint")
     resumed = checkpoint.exists()
@@ -91,7 +107,10 @@ def convert_page(store, meta, raw, number, adapter, profile):
     else:
         started = perf_counter()
         try:
-            markdown = adapter.convert_page(BytesIO(raw), number, profile["settings"])
+            extracted = adapter.convert_page(BytesIO(raw), number, profile["settings"])
+            markdown = (
+                extracted.markdown if isinstance(extracted, Layout) else extracted
+            )
             if not isinstance(markdown, str) or not markdown.strip():
                 raise ValueError("No native page text")
         except Exception as exc:
@@ -105,6 +124,10 @@ def convert_page(store, meta, raw, number, adapter, profile):
             save_json(failure, base / "failures" / (digest(failure) + ".json"))
             return dict(status="failed", **failure)
         artifact = dict(key=key, markdown=markdown)
+        if isinstance(extracted, Layout):
+            artifact["layout"] = dict(
+                positions=extracted.positions, warnings=extracted.warnings
+            )
         obj = digest(artifact)
         target = store / "objects" / (obj + ".json")
         if target.exists():
@@ -127,7 +150,14 @@ def convert_page(store, meta, raw, number, adapter, profile):
     )
     result = dict(receipt=receipt, resumed=resumed)
     try:
-        doc = Archive.external(provenance, [(number, markdown)])
+        if adapter.name == "geometry":
+            lines = logical_lines(markdown, artifact["layout"])
+            doc = Archive.external(
+                provenance, [(number, markdown)], logical={number: lines}
+            )
+            attach_positions(doc, artifact["layout"], lines)
+        else:
+            doc = Archive.external(provenance, [(number, markdown)])
     except ValueError as exc:
         # Keep the raw Markdown and an explicit exclusion if the CDM cannot represent a page.
         return dict(**result, status="unsupported", reason=str(exc), markdown=markdown)

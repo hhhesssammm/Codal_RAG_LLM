@@ -10,6 +10,13 @@ from .snapshot import import_snapshot
 def configure_external(commands):
     external = commands.add_parser("external", help="External benchmark data only")
     actions = external.add_subparsers(dest="action", required=True)
+    measurements = actions.add_parser("quality-report")
+    measurements.add_argument("--review-dir", type=Path, required=True)
+    measurements.add_argument("--packet-hash", required=True)
+    for job in ("quality", "crosswalk"):
+        item = actions.add_parser(job)
+        for key in ("snapshot", "cache", "output", "store"):
+            item.add_argument("--" + key, type=Path, required=True)
     review = actions.add_parser("audit-review")
     for option in ("packet", "annotations", "output"):
         review.add_argument("--" + option, type=Path, required=True)
@@ -33,6 +40,14 @@ def configure_external(commands):
 
 
 def run_external(args):
+    if args.action == "quality-report":
+        from .annotations import Review
+
+        return Review(args.review_dir, args.packet_hash).report()
+    if args.action in ("quality", "crosswalk"):
+        from .quality import execute
+
+        return execute(args.action, args.snapshot, args.cache, args.store, args.output)
     if args.action == "audit-review":
         from .processing import reviewed
 

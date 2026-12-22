@@ -1,4 +1,5 @@
 """Launch from the checkout with python -m streamlit run apps/streamlit_app.py."""
+import sys
 import streamlit as st
 
 from codal_ui import theme
@@ -15,6 +16,17 @@ RENDER = {"studio": studio.render, "laboratory": laboratory.render, "assistant":
 
 def main():
     st.set_page_config(page_title="Codal Intelligence", page_icon="📑", layout="wide")
+    if "--review-dir" in sys.argv or "--packet-hash" in sys.argv:
+        # Process-scoped only. Never initialize app jobs, answering state or settings.
+        if (st.get_option("server.address") not in {"127.0.0.1","::1","localhost"}
+                or len(sys.argv)!=5 or sys.argv[1]!="--review-dir" or sys.argv[3]!="--packet-hash"):
+            st.error("بازبینی فقط در اجرای خصوصی و محلی مجاز است.")
+            return
+        try:
+            documents.review(sys.argv[2],sys.argv[4])
+        except (ValueError,TypeError,KeyError,OSError,IndexError,AttributeError,RecursionError):
+            st.error("بستهٔ بازبینی یا تاریخچهٔ آن معتبر نیست.")
+        return
     state = st.session_state
     initialize(state)
     theme.apply(state.theme)

@@ -115,11 +115,11 @@ class Archive:
             active INTEGER, PRIMARY KEY(id, version))""")
 
     @staticmethod
-    def external(metadata, pages):
+    def external(metadata, pages, *, logical=None):
         """Build from a verified external source. Never insert into the Codal notice DB."""
         from .canonical import external_document
 
-        return external_document(metadata, pages)
+        return external_document(metadata, pages, logical=logical)
 
     def current(self):
         return [
