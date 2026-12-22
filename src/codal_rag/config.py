@@ -274,3 +274,50 @@ def load_config(paths: list[str | Path] | None = None, *,
     for section, cls in SECTIONS.items():
         values[section] = cls(**values[section])
     return validate_config(AppConfig(**values))
+
+
+def load_local_env(path: str | Path) -> None:
+    """Explicit startup only. Parse literal assignments without shell or expansion."""
+    allowed = {
+        "CODAL_CONFIG",
+        "CODAL_PROJECT_ROOT",
+        "CODAL_DATA_DIR",
+        "CODAL_UI_DOCUMENT_ROOT",
+        "CODAL_BENCHMARK_RUNTIME",
+        "CODAL_LLM_API_KEY",
+        "CODAL_LLM_MODEL",
+        "CODAL_LLM_BASE_URL",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+    }
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        raise ConfigurationError("Cannot read local environment file") from None
+    entries = {}
+    for number, line in enumerate(lines, 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        name, sep, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        if (
+            not sep
+            or name not in allowed
+            or name in entries
+            or "\0" in value
+            or (
+                value.startswith(("'", '"'))
+                and (len(value) < 2 or value[-1] != value[0])
+            )
+        ):
+            raise ConfigurationError(
+                f"Invalid local environment entry on line {number}"
+            )
+        if value.startswith(("'", '"')):
+            value = value[1:-1]
+        entries[name] = value
+    for suffix in ("API_KEY", "BASE_URL"):
+        if "OPENAI_" + suffix in os.environ:
+            entries.pop("CODAL_LLM_" + suffix, None)
+    for name, value in entries.items():
+        os.environ.setdefault(name, value)

@@ -16,6 +16,18 @@ RENDER = {"studio": studio.render, "laboratory": laboratory.render, "assistant":
 
 def main():
     st.set_page_config(page_title="Codal Intelligence", page_icon="📑", layout="wide")
+    args = sys.argv[1:]
+    if "--env-file" in args:
+        from codal_rag.config import load_local_env, ConfigurationError
+
+        if len(args) != 2 or args[0] != "--env-file":
+            st.error("گزینه‌های راه‌اندازی معتبر نیستند.")
+            return
+        try:
+            load_local_env(args[1])
+        except ConfigurationError:
+            st.error("پروندهٔ تنظیمات محلی معتبر نیست.")
+            return
     if "--review-dir" in sys.argv or "--packet-hash" in sys.argv:
         # Process-scoped only. Never initialize app jobs, answering state or settings.
         if (st.get_option("server.address") not in {"127.0.0.1","::1","localhost"}

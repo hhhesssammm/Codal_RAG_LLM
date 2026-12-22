@@ -91,12 +91,13 @@ class Settings:
                 raise ValueError("Invalid type for " + key)
         if self.verifier and not self.verifier_revision.strip():
             raise ValueError("Explicit verifier needs a pinned revision")
-        if self.embedding not in PROFILES:
+        fixture = self.smoke and self.embedding == "smoke-hash-v1"
+        if not fixture and self.embedding not in PROFILES:
             raise ValueError("Unknown embedding profile")
         if (
             not 0 <= self.overlap < self.chunk_tokens - self.metadata_reserve
             or self.metadata_reserve < 0
-            or self.chunk_tokens > PROFILES[self.embedding][2]
+            or self.chunk_tokens > (512 if fixture else PROFILES[self.embedding][2])
         ):
             raise ValueError("Invalid shared chunk limit")
         if (
@@ -134,7 +135,11 @@ class Settings:
         )
 
     def profile(self):
-        q, p, limit = PROFILES[self.embedding]
+        q, p, limit = (
+            ("", "", 512)
+            if self.smoke and self.embedding == "smoke-hash-v1"
+            else PROFILES[self.embedding]
+        )
         return dict(
             model=self.embedding,
             tokenizer=self.embedding,

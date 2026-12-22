@@ -38,3 +38,5 @@ select = ["E9", "F"]
 
 [tool.setuptools.package-data]
 "codal_rag.benchmark.external" = ["financebench-pdfs.json"]
+
+"codal_rag.benchmark" = ["integration.yaml"]

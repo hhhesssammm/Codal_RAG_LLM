@@ -322,7 +322,19 @@ def render(cfg, research):
         "آزمایشگاه پژوهش", "اجرای نسخه‌دار، بررسی شواهد و مقایسهٔ روش‌ها روی پرسش‌های مشترک"
     )
     try:
-        laboratory(cfg)
+        workspace = st.radio(
+            "محیط آزمایشگاه",
+            ["codal", "benchmarks"],
+            horizontal=True,
+            format_func=lambda x: "مطالعهٔ کدال" if x == "codal" else "مجموعه‌های پژوهشی",
+            key="lab_workspace",
+        )
+        if workspace == "benchmarks":
+            from . import benchmarks
+
+            benchmarks.render(cfg)
+        else:
+            laboratory(cfg)
     except (ValueError, TypeError, RuntimeError, ImportError, OSError) as exc:
         st.error(
             "عملیات کامل نشد. نسخهٔ داده، تنظیمات مدل و دسترسی به سرویس را بررسی کنید. "

@@ -6,9 +6,20 @@ from codal_rag.retrieval.scope import canonical
 
 def analyze(question, catalog):
     q = canonical(question)
-    years = set(re.findall(r"(?<!\d)(?:13|14)\d{2}(?!\d)", q))
-    dates = re.findall(r"(?:13|14)\d{2}[/.-]\d{1,2}[/.-]\d{1,2}", q)
-    relative = any(x in q for x in ("سال قبل", "سال گذشته", "سال پیش", "دوره قبل"))
+    years = set(re.findall(r"(?<!\d)(?:13|14|19|20)\d{2}(?!\d)", q))
+    dates = re.findall(r"(?:13|14|19|20)\d{2}[/.-]\d{1,2}[/.-]\d{1,2}", q)
+    relative = any(
+        x in q
+        for x in (
+            "سال قبل",
+            "سال گذشته",
+            "سال پیش",
+            "دوره قبل",
+            "previous year",
+            "prior year",
+            "last year",
+        )
+    )
     anchored = relative and len(years) == 1
     if anchored:
         years.add(str(int(next(iter(years))) - 1))
@@ -29,7 +40,20 @@ def analyze(question, catalog):
         and all(len(c) == 1 for c in names.values())
         and (not relative or anchored)
     )
-    multi = any(x in q for x in ("مقایسه", "روند", "چند سال", "سال های", "در مقایسه"))
+    multi = any(
+        x in q
+        for x in (
+            "مقایسه",
+            "روند",
+            "چند سال",
+            "سال های",
+            "در مقایسه",
+            "compare",
+            "versus",
+            " vs ",
+            "year over year",
+        )
+    )
     if multi and len(years) == 1 and len(companies) == 1:
         confident = False
     selected = [
@@ -55,6 +79,12 @@ def analyze(question, catalog):
         topics=[
             x
             for x in (
+                "revenue",
+                "debt",
+                "margin",
+                "profit",
+                "loss",
+                "cash flow",
                 "سود",
                 "فروش",
                 "سرمایه",

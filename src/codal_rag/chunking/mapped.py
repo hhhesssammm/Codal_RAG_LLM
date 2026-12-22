@@ -151,6 +151,7 @@ def chunks(doc, boundary, settings, offsets):
             financial_period=meta["financial_period"],
             year=meta["financial_year"],
             symbol=meta["symbol"],
+            **({"language": "en"} if meta.get("language") == "en" else {}),
             chunk_id=digest([boundary, spans])[:24],
             text="\n".join(p.text for p in parts),
             source_spans=spans,

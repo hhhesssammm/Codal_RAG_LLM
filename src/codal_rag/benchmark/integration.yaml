@@ -1,0 +1,43 @@
+version: integration/1
+planning:
+  final_repetitions: 5
+  optional_validation_repetitions: 0
+  final_slots: 55640
+# Synthetic development only. No provider, network model or paid inference.
+fixture:
+  smoke: true
+  estimate_tokens: true
+  embedding: smoke-hash-v1
+  embedding_revision: "1"
+  generator: mock-offline
+  generator_revision: '1'
+  reranker: mock-lexical
+  reranker_revision: '1'
+  seed: 42
+  repeats: 1
+  top_k: 5
+  chunk_tokens: 96
+  metadata_reserve: 32
+  overlap: 8
+  candidate_k: 30
+  rrf_k: 60
+  rounds: 2
+  max_queries: 4
+  max_candidates: 40
+  max_calls: 6
+  timeout: 120
+  evidence_tokens: 4096
+  input_tokens: 8192
+  output_tokens: 1500
+# SHA-256 of exact Phase 01 runtime files. No private manifests needed.
+public_sha256:
+  financebench.shared/metadata360/documents.json: 422c8c6aa4b4925f40a7fc2107f77f7a4e66c165c94e9613e09d4b9e94ad4976
+  financebench.shared/metadata360/questions.json: 36475e2cd89cd833db5160045339a1818baca0c88dc6f1dedacb570876711311
+  financebench.shared/notebook84/documents.json: 83638e570479c604f4b69816373148c66e655e08e204e8172510bd83556257fe
+  financebench.shared/notebook84/questions.json: 8178ae4034853db4db2530dca16c36a39dc6fcc398af952b43b5317c88bb1031
+  finlfqa.derived-passages/test/passages.json: aa66e6392b574000145776ca9f4b8ff78d876233086922a3b9d0705eeb4b6e6d
+  finlfqa.derived-passages/test/questions.json: d0d3da8b1fdeeda6f50a2ad95f58da6ebad40363878b1514b1526e733684e63c
+  finlfqa.derived-passages/validation/passages.json: 64d01419ba53fb9a89fbc2d74c6ae6786fba0af90ead5c16442efa6c76396bb4
+  finlfqa.derived-passages/validation/questions.json: 8ca0efff943c5db0ae5f4dc2b43ad9f22fefa218aca6652b329e4273eb0d9752
+  finlfqa.supplied-context/test/questions.json: fb3bf47d30db59f26b62fcfe0aa57a7c519f82f54cba5ed744a3d67de6ebb6b8
+  finlfqa.supplied-context/validation/questions.json: 83103406280f8627023fe2e1d5bea0393821d7d43f444dc198f9302c5200ec51

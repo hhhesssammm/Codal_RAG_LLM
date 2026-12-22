@@ -48,7 +48,7 @@ def resolve_scope(question: str, catalog: list[dict], supplied: RetrievalScope |
     for attr, key in (("companies", "company"), ("symbols", "symbol")):
         values = sorted({str(c[key]) for c in catalog if c.get(key)})
         named[attr] = tuple(v for v in values if re.search(r"(?<!\w)" + re.escape(canonical(v)) + r"(?!\w)", q))
-    named["years"] = tuple(sorted(set(re.findall(r"\b(?:13|14)\d{2}\b", q))))
+    named["years"] = tuple(sorted(set(re.findall(r"\b(?:13|14|19|20)\d{2}\b", q))))
     if supplied is not None:
         for attr in ("companies", "symbols", "years"):
             values = getattr(supplied, attr)
@@ -107,7 +107,18 @@ def egar_scope(question, documents, supplied=None, *, locked=None):
         if len(ids)!=1:
             return None,"ambiguous_identity"
         owners.update(ids)
-    if len(owners)>1 and not any(t in canonical(question) for t in ("مقایسه","در برابر","مقایسه‌ای","compare"," vs ")):
+    if len(owners) > 1 and not any(
+        t in canonical(question)
+        for t in (
+            "مقایسه",
+            "در برابر",
+            "مقایسه‌ای",
+            "compare",
+            " vs ",
+            "versus",
+            "comparison",
+        )
+    ):
         return None,"identity_conflict"
     years=set(parsed["years"])
     periods=set(parsed["periods"])

@@ -1,6 +1,7 @@
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
+import os
 import socket
 import pytest
 
@@ -23,6 +24,13 @@ def _inside_socketpair(factory):
             _pair_target.reset(token)
 
     return pair
+
+
+def clear_runtime_environment(monkeypatch):
+    # Isolate all scalar overrides, including future settings and UI paths.
+    for key in tuple(os.environ):
+        if key.upper().startswith(("CODAL_", "OPENAI_")):
+            monkeypatch.delenv(key, raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -70,14 +78,7 @@ def no_network(request, monkeypatch):
             monkeypatch.setattr(socket.socket, name, blocked)
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
-    for key in (
-        "CODAL_CONFIG",
-        "CODAL_PROJECT_ROOT",
-        "CODAL_LLM_API_KEY",
-        "OPENAI_API_KEY",
-        "OPENAI_BASE_URL",
-    ):
-        monkeypatch.delenv(key, raising=False)
+    clear_runtime_environment(monkeypatch)
     return _inside_socketpair
 
 

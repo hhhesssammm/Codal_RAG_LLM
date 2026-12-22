@@ -59,6 +59,57 @@ def encoder(settings):
 
 class Corpus:
     def __init__(self, documents, settings, cache, *, client=None, reranker=None):
+        # A split name alone (e.g. validation) is not a corpus identity.
+        namespaces = {
+            tuple(
+                d["metadata"].get(k)
+                for k in (
+                    "dataset",
+                    "benchmark",
+                    "dataset_revision",
+                    "track",
+                    "corpus",
+                    "split",
+                )
+            )
+            for d in documents
+        }
+        if len(namespaces) > 1:
+            raise ValueError("Mixed retrieval namespaces or splits")
+        self.integrated_track = None
+        if documents:
+            meta = documents[0]["metadata"]
+            if (
+                meta.get("benchmark") in {"financebench", "finlfqa"}
+                and meta.get("dataset") != meta["benchmark"]
+            ):
+                raise ValueError("Unregistered external document")
+            if meta.get("track") or meta.get("dataset"):
+                from codal_rag.benchmark.integration import (
+                    FIXTURE_VERSION,
+                    Selection,
+                    THESIS,
+                    SHARED,
+                    DERIVED,
+                )
+
+                selection = Selection(
+                    meta.get("dataset"),
+                    meta.get("track"),
+                    meta.get("split"),
+                    meta.get("corpus", "none"),
+                )
+                if selection.track not in (THESIS, SHARED, DERIVED):
+                    raise ValueError("This condition cannot populate a retrieval index")
+                if (
+                    selection.split == "test"
+                    or not settings.smoke
+                    or meta.get("dataset_revision") != FIXTURE_VERSION
+                ):
+                    raise ValueError(
+                        "Integrated indexes require a synthetic development fixture"
+                    )
+                self.integrated_track = selection.track
         self.documents = documents
         self.catalog = [
             {
@@ -88,6 +139,16 @@ class Corpus:
         self.preparation = {}
 
     def prepare(self, m):
+        if self.integrated_track:
+            from codal_rag.benchmark.integration import missing_features
+
+            reason = missing_features(self.documents, self.integrated_track, m)
+            if reason:
+                raise ValueError("Method unavailable: " + reason)
+            if (m.rerank and self.reranker is None) or (
+                m.metadata == "semantic" and self.client is None
+            ):
+                raise ValueError("Integrated fixtures require offline doubles")
         key = (m.boundary, m.metadata, m.heading)
         if key in self.indexes:
             return self.indexes[key]

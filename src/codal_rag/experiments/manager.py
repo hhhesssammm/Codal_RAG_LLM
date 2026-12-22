@@ -90,6 +90,8 @@ def read_record(root, task):
         task["method"],
     ):
         raise ValueError("Artifact digest or identity mismatch")
+    if "runtime_hash" in task and digest(record.get("runtime")) != task["runtime_hash"]:
+        raise ValueError("Artifact runtime identity mismatch")
     return record
 
 
@@ -208,6 +210,51 @@ def execute(
             reason=rerun_reason,
             spec_hash=digest(spec),
         )
+    return _run(
+        root,
+        spec,
+        cfg,
+        documents,
+        selected,
+        methods,
+        app=app,
+        generator=generator,
+        verifier=verifier,
+        reranker=reranker,
+        counter=counter,
+        cancel=cancel,
+        resume=resume,
+    )
+
+
+def _run(
+    root,
+    spec,
+    cfg,
+    documents,
+    selected,
+    methods,
+    *,
+    app,
+    generator,
+    verifier,
+    reranker,
+    counter,
+    cancel,
+    resume,
+):
+    """Common checkpoint, preparation, retry and cancellation loop after admission."""
+    diagnostic = spec["diagnostic"]
+    user_scopes = spec["user_scopes"]
+    preview = spec.get("integration")
+    runtime_hash = digest(preview) if preview else None
+    if preview and (
+        not cfg.smoke
+        or not spec["synthetic"]
+        or diagnostic
+        or any(x is None for x in (generator, verifier, reranker, counter))
+    ):
+        raise ValueError("Offline integrations require fixture services")
     manifest = root / "run.json"
     if resume:
         run = load_json(manifest)
@@ -218,6 +265,21 @@ def execute(
             raise ValueError("Dependency mismatch on resume")
         if run["state"] == "complete":
             raise ValueError("Run already complete")
+        if preview:
+            valid = {
+                (q["question_id"], m, i)
+                for q in selected
+                for m in methods
+                for i in range(cfg.repeats)
+            }
+            for key, entry in run["tasks"].items():
+                qid, name, rep = entry["qid"], entry["method"], entry["repeat"]
+                if (
+                    entry.get("runtime_hash") != runtime_hash
+                    or key != f"{rep}-{name}-{qid}"
+                    or (qid, name, rep) not in valid
+                ):
+                    raise CheckpointMismatch("Unexpected integration task")
         for task in run["tasks"].values():
             read_record(root, task)
     else:
@@ -242,7 +304,7 @@ def execute(
         counter = counter or token_counter(cfg)
         corpus = (
             None
-            if diagnostic
+            if diagnostic or (preview and preview["supplied"])
             else Corpus(
                 documents,
                 cfg,
@@ -279,7 +341,11 @@ def execute(
                 else:
                     for attempt in range(cfg.retries + 1):
                         try:
-                            if diagnostic:
+                            if preview and preview["supplied"]:
+                                from codal_rag.pipelines.trial import supplied_trial
+
+                                record = supplied_trial(q, cfg, generator, counter)
+                            elif diagnostic:
                                 from codal_rag.evaluation.oracle import (
                                     diagnostic as evaluate_diagnostic,
                                 )
@@ -314,6 +380,14 @@ def execute(
                                     verifier,
                                     counter,
                                     user_scope=(user_scopes or {}).get(qid),
+                                    **(
+                                        {
+                                            "language": preview["language"],
+                                            "retrieval_only": preview["retrieval_only"],
+                                        }
+                                        if preview
+                                        else {}
+                                    ),
                                 )
                         except CheckpointMismatch:
                             raise
@@ -342,6 +416,9 @@ def execute(
                         )
                         if record.get("stop") == "budget_or_timeout":
                             break
+                if preview:
+                    record["runtime"] = preview
+                    entry["runtime_hash"] = runtime_hash
                 path = f"raw/{key}-{uuid4().hex}.json"
                 save_json(record, root / path)
                 entry.update(path=path, sha=digest(record))

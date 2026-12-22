@@ -9,6 +9,9 @@ topics, entities, questions and implicit_relations, each an array of short Persi
 No invented financial figures. Do not answer the questions."""
 
 
+ENGLISH_PROMPT = PROMPT.replace("a Persian", "an English").replace("Persian", "English")
+
+
 @dataclass(frozen=True)
 class MetadataCache:
     """Keep the complete provider and split identities in the key, off the path."""
@@ -22,14 +25,15 @@ def structural(chunk, heading):
     fields = [chunk["company"], chunk["year"], chunk["financial_period"]]
     if heading:
         fields.extend(chunk["heading_path"])
-    return " | ".join(fields)
+    return " | ".join(v for v in fields if v)
 
 
 def semantic(chunk, client, settings, cache):
+    prompt = ENGLISH_PROMPT if chunk.get("language") == "en" else PROMPT
     config = dict(
         model=settings.generator,
         revision=settings.generator_revision,
-        prompt=digest(PROMPT),
+        prompt=digest(prompt),
         text=digest(chunk["text"]),
         source=chunk["chunk_id"],
         version=1,
@@ -50,7 +54,7 @@ def semantic(chunk, client, settings, cache):
         if record["config"] != config or digest(record["tags"]) != record["hash"]:
             raise ValueError("Metadata cache mismatch")
         return record["tags"], False
-    tags = client.generate_json(PROMPT, chunk["text"])
+    tags = client.generate_json(prompt, chunk["text"])
     if set(tags) != {"topics", "entities", "questions", "implicit_relations"} or any(
         not isinstance(v, list) or any(not isinstance(s, str) for s in v)
         for v in tags.values()

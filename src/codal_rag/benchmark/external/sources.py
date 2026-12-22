@@ -114,17 +114,20 @@ def supplied(task, split):
         split,
     ):
         raise ValueError("Supplied context release mismatch")
-    rid = task["original_id"]
+    return ordered_slots(task["original_id"], task["context"], split, FL.revision)
+
+
+def ordered_slots(rid, context, split, revision):
     companies = []
-    if len(task["context"]) != 2:
+    if len(context) != 2:
         raise ValueError("Two companies required")
-    for ticker, paragraphs in task["context"].items():
+    for ticker, paragraphs in context.items():
         if not isinstance(paragraphs, list) or not paragraphs:
             raise ValueError("Missing paragraph list")
         blocks = []
         for i, text in enumerate(paragraphs):
             block = passage_block(
-                Track.SUPPLIED.value, FL.revision, ticker, text, [split, rid, i]
+                Track.SUPPLIED.value, revision, ticker, text, [split, rid, i]
             )
             blocks.append(dict(block, paragraph_index=i))
         companies.append(dict(ticker=ticker, blocks=blocks))
@@ -132,14 +135,18 @@ def supplied(task, split):
 
 
 def derived(item, split):
+    return passage_entry(item, split, FL.revision)
+
+
+def passage_entry(item, split, revision):
     ns = Track.DERIVED.value
-    key = digest([ns, FL.revision, split, item["ticker"], item["text"]])
+    key = digest([ns, revision, split, item["ticker"], item["text"]])
     if key != item["passage_id"] or not item["text"].strip():
         raise ValueError("Incorrect derived passage")
     return dict(
         ticker=item["ticker"],
         passage_id=key,
-        block=passage_block(ns, FL.revision, item["ticker"], item["text"], key),
+        block=passage_block(ns, revision, item["ticker"], item["text"], key),
     )
 
 

@@ -29,21 +29,61 @@ UNIT_SCALE = {
 }
 
 
+# A bare dollar sign cannot establish the jurisdiction of a dollar currency.
+CURRENCIES = {
+    "usd": "usd",
+    "us$": "usd",
+    "$": "dollar",
+    "eur": "eur",
+    "€": "eur",
+    "gbp": "gbp",
+    "£": "gbp",
+}
+SCALES = {"": 1, "thousand": 1000, "million": 10**6, "billion": 10**9}
+for currency in CURRENCIES:
+    for scale, factor in SCALES.items():
+        UNIT_SCALE[f"{currency} {scale}".strip()] = Decimal(factor)
+
+_CURRENCY = r"(?:us\$|usd\b|eur\b|gbp\b|[$€£])"
+_SCALE = r"(?:thousand|million|billion)"
+_DIGITS = r"\d+(?:,\d+)*(?:\.\d+)?"
+_VALUE = rf"(?:\({_DIGITS}%?\)|[+-]?{_DIGITS})"
+_UNIT = "|".join(re.escape(u) for u in sorted(UNIT_SCALE, key=len, reverse=True))
+
+
+def _family(unit):
+    if unit in {"%", "درصد"}:
+        return "percent"
+    return CURRENCIES.get(unit.split()[0], "rial")
+
+
+def _amount_text(text):
+    text = canonical(text).replace("٪", "%")
+    text = re.sub(rf"\(({_DIGITS})%\)", r"(\1)%", text)
+    text = re.sub(rf"([+-])({_CURRENCY})\s*({_DIGITS})", r"\2 \1\3", text)
+    # Change only a matching view. Operand offsets always address the raw source.
+    text = re.sub(rf"\(({_CURRENCY})\s*({_DIGITS})(\s+{_SCALE})?\)", r"\1 (\2)\3", text)
+    text = re.sub(
+        rf"(?<!\w)({_CURRENCY})\s*({_VALUE})(?:\s+({_SCALE})s?\b)?",
+        lambda m: f"{m[2]} {m[1]}" + (f" {m[3]}" if m[3] else ""),
+        text,
+    )
+    text = re.sub(rf"({_CURRENCY})\s+(?:in\s+)?({_SCALE})s?\b", r"\1 \2", text)
+    return re.sub(rf"\b({_SCALE})s?\s+({_CURRENCY})", r"\2 \1", text)
+
+
 def number(value: str) -> Decimal:
     text = canonical(value).replace("٪", "%")
-    if "," in text and not re.fullmatch(
-        r"\(?[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?\)?%?", text
-    ):
-        raise ValueError("Malformed thousands groups")
-    text = text.replace(",", "")
-    if text.endswith("%"):
-        text = text[:-1].strip()
-    if text.startswith("(") and text.endswith(")"):
-        text = "-" + text[1:-1]
-    if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", text):
+    text = re.sub(rf"^(\(?)({_CURRENCY})\s*", r"\1", text)
+    if text.endswith("%)%") or not re.fullmatch(rf"{_VALUE}%?", text):
         raise ValueError("Unverifiable financial number")
+    text = text.removesuffix("%")
+    if text.startswith("(") and text.endswith(")"):
+        text = "-" + text[1:-1].removesuffix("%")
+    if "," in text and not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", text):
+        raise ValueError("Malformed thousands groups")
     try:
-        result = Decimal(text)
+        result = Decimal(text.replace(",", ""))
     except InvalidOperation as exc:
         raise ValueError("Invalid financial number") from exc
     if not result.is_finite():
@@ -51,32 +91,33 @@ def number(value: str) -> Decimal:
     return result
 
 
+def _declared_number(value, unit):
+    """A currency written in the value cannot contradict its separately declared unit."""
+    raw = canonical(str(value)).replace("٪", "%")
+    match = re.match(rf"^\(?({_CURRENCY})", raw)
+    if (match and CURRENCIES[match[1]] != _family(unit)) or (
+        "%" in raw and _family(unit) != "percent"
+    ):
+        raise ValueError("Conflicting currency or unit in financial value")
+    return number(raw)
+
+
 def numeric_tokens(text: str):
-    return [
-        number(m) for m in re.findall(r"\(?[+-]?\d[\d,]*(?:\.\d+)?\)?", canonical(text))
-    ]
+    return [number(m) for m in re.findall(_VALUE, _amount_text(text))]
 
 
 def quantities(text: str):
-    """Explicit adjacent number+unit pairs; table-inherited units use calculations."""
-    units = "|".join(re.escape(u) for u in sorted(UNIT_SCALE, key=len, reverse=True))
-    pattern = r"(\(?[+-]?\d[\d,]*(?:\.\d+)?\)?)\s*(" + units + r")(?!\w)"
+    """Match explicit amounts without equating currencies or inheriting a table unit."""
     return {
-        (
-            number(value) * UNIT_SCALE[unit],
-            "percent" if unit in {"%", "درصد"} else "rial",
+        (number(value) * UNIT_SCALE[unit], _family(unit))
+        for value, unit in re.findall(
+            rf"({_VALUE})\s*({_UNIT})(?!\w)", _amount_text(text)
         )
-        for value, unit in re.findall(pattern, canonical(text).replace("٪", "%"))
     }
 
 
 def unit_names(text: str):
-    pattern = "|".join(re.escape(u) for u in sorted(UNIT_SCALE, key=len, reverse=True))
-    return set(
-        re.findall(
-            r"(?<!\w)(?:" + pattern + r")(?!\w)", canonical(text).replace("٪", "%")
-        )
-    )
+    return set(re.findall(rf"(?<!\w)(?:{_UNIT})(?!\w)", _amount_text(text)))
 
 
 ALIASES = {
@@ -166,17 +207,17 @@ def validate_calculation(
             or ev.text[operand["offset"] : operand["offset"] + len(quote)] != quote
         ):
             raise ValueError("Operand needs an exact cited source location")
-        value = number(str(operand.get("value", "")))
+        value = _declared_number(operand.get("value", ""), _amount_text(unit))
         if value not in numeric_tokens(quote):
             raise ValueError("Numerical value is not in quoted row/cell")
         # Unit and period must occur in the evidence (including table headers),
         # not just in the generated arithmetic instruction.
         source = canonical(ev.text + " " + " ".join(ev.heading_path))
-        unit = canonical(unit).replace("٪", "%")
-        if unit not in UNIT_SCALE or unit not in source.replace("٪", "%"):
+        unit = _amount_text(unit)
+        if unit not in UNIT_SCALE or unit not in _amount_text(source):
             raise ValueError("Unverifiable numerical unit")
         explicit_amounts = quantities(quote)
-        family = "percent" if unit in {"%", "درصد"} else "rial"
+        family = _family(unit)
         if (
             explicit_amounts
             and (value * UNIT_SCALE[unit], family) not in explicit_amounts
@@ -206,7 +247,7 @@ def validate_calculation(
             )
         )
         amounts.append(value * UNIT_SCALE[unit])
-        families.append("percent" if unit in {"%", "درصد"} else "rial")
+        families.append(family)
         periods.append(canonical(period))
     if len(set(families)) != 1:
         raise ValueError("Numerical unit mismatch")
@@ -244,16 +285,16 @@ def validate_calculation(
         "percentage": lambda: 100 * a / b,
         "percent_change": lambda: 100 * (a - b) / abs(b),
     }[op]()
-    result_unit = canonical(check.get("result_unit", ""))
+    result_unit = _amount_text(check.get("result_unit", ""))
     if op in {"sum", "difference", "identity"}:
-        if result_unit not in UNIT_SCALE or result_unit in {"%", "درصد"}:
+        if result_unit not in UNIT_SCALE or _family(result_unit) != families[0]:
             raise ValueError("A monetary result requires a known unit")
         actual /= UNIT_SCALE[result_unit]
     elif op in {"percentage", "percent_change"} and result_unit not in {"%", "درصد"}:
         raise ValueError("Percentage result unit must be percent")
     elif op == "ratio" and result_unit != "ratio":
         raise ValueError("Ratio result must be dimensionless")
-    expected = number(str(check.get("result", "")))
+    expected = _declared_number(check.get("result", ""), result_unit)
     if policy is not None:
         if not policy.accepts(actual, expected, result_unit):
             raise ValueError("Result outside registered policy")

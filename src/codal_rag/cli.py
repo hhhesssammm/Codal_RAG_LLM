@@ -6,11 +6,16 @@ import json
 import sys
 from pathlib import Path
 
-from codal_rag.config import load_config
+from codal_rag.config import load_config, load_local_env
 
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(prog='codal-rag', description='Persian document RAG experiments')
+    result.add_argument(
+        "--env-file",
+        type=Path,
+        help="Explicit private environment file for this process",
+    )
     result.add_argument('--config', action='append', default=[], metavar='YAML', help='Repeat in precedence order')
     result.add_argument('--root', type=Path, help='Absolute or shell-relative project root')
     result.add_argument('--mode', choices=['both', 'baseline', 'proposed'])
@@ -77,6 +82,11 @@ def parser() -> argparse.ArgumentParser:
     configure(commands)
     from codal_rag.benchmark.external.commands import configure_external
     configure_external(commands)
+    from codal_rag.experiments.benchmark_commands import (
+        configure as configure_benchmarks,
+    )
+
+    configure_benchmarks(commands)
     return result
 
 
@@ -88,6 +98,13 @@ def main(argv=None) -> int:
     if args.egar is not None:
         overrides['egar'] = {'enabled': args.egar}
     try:
+        if args.env_file is not None:
+            load_local_env(args.env_file)
+        if args.command == "benchmark":
+            from codal_rag.experiments.benchmark_commands import run as run_benchmark
+
+            print(json.dumps(run_benchmark(args), ensure_ascii=False, indent=2))
+            return 0
         if args.command == 'external':
             from codal_rag.benchmark.external.commands import run_external
             print(json.dumps(run_external(args), ensure_ascii=False, indent=2))
