@@ -65,7 +65,7 @@ Neither pinned upstream code tree provided a standalone license in Phase 0. No u
 
 ## Data flow and isolation
 
-`external-data/1.0` lives inside `codal_rag.benchmark.external`. It reuses the project CLI, JSON persistence, deterministic digest and package fingerprint. It has no separate retrieval engine. CodalBench retains its question, single-company, split, registration and validation rules. Never pass an external snapshot to the thesis runner. A future adapter must bind an explicitly approved runtime namespace.
+`external-data/1.0` lives inside `codal_rag.benchmark.external`. It reuses the project CLI, JSON persistence, deterministic digest and package fingerprint. It has no separate retrieval engine. CodalBench retains its question, single-company, split, registration and validation rules. Never pass an external snapshot to the thesis runner. The [unified laboratory](external-integration.md) checks public runtime files against versioned SHA-256 pins before inspection.
 
 | Boundary | Data contract |
 |---|---|
