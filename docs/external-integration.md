@@ -92,4 +92,4 @@ Normal precedence remains defaults, YAML in order, environment, then explicit ap
 
 ## Next decision
 
-Engineering acceptance is pending. Phase 4 requires explicit approval, track-specific metric and denominator rules, an ID-keyed FinLFQA evaluator with tests for missing, shuffled and invalid predictions, and isolation of evaluation-only inputs. Keep generated-code metrics disabled. Representation approval, additional evidence verification and filing identification are separate prerequisites for the affected scientific runs. See the [phase log](external-phase-log.md).
+Phase 03 engineering was subsequently accepted. [Phase 04](external-metrics.md) covers track-specific metric and denominator rules, an ID-keyed FinLFQA evaluator with tests for missing, shuffled and invalid predictions, and isolation of evaluation-only inputs. Keep generated-code metrics disabled. Representation approval, additional evidence verification and filing identification are separate prerequisites for the affected scientific runs. See the [phase log](external-phase-log.md).

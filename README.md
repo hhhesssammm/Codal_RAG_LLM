@@ -2,9 +2,9 @@
 
 ## External financial benchmark data
 
-[Acquisition and data contracts](docs/external-benchmarks.md) · [Ingestion and evidence mapping](docs/external-documents.md) · [Document quality and private review](docs/external-quality.md) · [Unified benchmark lab](docs/external-integration.md) · [Separate phase log](docs/external-phase-log.md)
+[Acquisition and data contracts](docs/external-benchmarks.md) · [Ingestion and evidence mapping](docs/external-documents.md) · [Document quality and private review](docs/external-quality.md) · [Unified benchmark lab](docs/external-integration.md) · [Evaluation metrics and rescoring](docs/external-metrics.md) · [Separate phase log](docs/external-phase-log.md)
 
-The `external acquire` and `external import` commands prepare pinned FinanceBench and FinLFQA data. Use `python -m codal_rag benchmark plan` for the registry and planned counts. The existing Streamlit laboratory supports public development inspection and synthetic previews. Real benchmark runs and scoring remain disabled.
+The `external acquire` and `external import` commands prepare pinned FinanceBench and FinLFQA data. Use `python -m codal_rag benchmark plan` for the registry and planned counts. The existing Streamlit laboratory supports public development inspection and synthetic previews. Use `benchmark metrics` to list definitions and `benchmark rescore` to evaluate saved synthetic predictions. Real benchmark runs and scoring remain disabled.
 
 ## Thesis protocol v4
 
